@@ -108,7 +108,6 @@
     <input type="file" id="file" accept="video/*" hidden>
     <span class="sep"></span>
     <button class="btn" id="btnPick" title="Click the ball to lock its colour (P)">Pick ball<kbd>P</kbd></button>
-    <button class="btn" id="btnGuess" title="Click where you think it lands (G)">Guess<kbd>G</kbd></button>
     <details class="menu" id="tools">
       <summary class="btn">Tools</summary>
       <div class="pop">
@@ -127,7 +126,7 @@
 
   <div id="stage">
     <canvas id="view"></canvas>
-    <div id="banner"><span class="step">1</span>Guess, then throw</div>
+    <div id="banner"><span class="step">1</span>Press Start, then throw</div>
     <div id="hint"></div>
     <button id="ctl" class="ready">● Start <kbd>Space</kbd></button>
   </div>
@@ -188,7 +187,7 @@
 
     <section class="sec">
       <h3>Coach <span id="coachState" class="cstate"></span></h3>
-      <div id="coach" class="coach">Guess, throw, and I'll explain what the ball did.</div>
+      <div id="coach" class="coach">Throw, and I'll explain what the ball did.</div>
       <div class="coachBtns">
         <button id="btnTalk" disabled title="Answer the coach out loud (A)">🎤 Answer<kbd>A</kbd></button>
         <button id="btnSay" disabled title="Hear it again">🔊 Again</button>
@@ -205,13 +204,9 @@
       <summary>History</summary>
       <div>
         <div class="cmp mono" id="cmp">
-          <span class="dot" style="background:var(--guess)"></span><span>Your guess</span><span id="cGuess">–</span>
           <span class="dot" style="background:var(--model)"></span><span>Model (early)</span><span id="cModel">–</span>
           <span class="dot" style="background:var(--ball)"></span><span>Real landing</span><span id="cReal">–</span>
         </div>
-        <h4>Your guesses</h4>
-        <svg id="prog" viewBox="0 0 300 84" preserveAspectRatio="none"></svg>
-        <div class="note" id="progTxt">Guess (G) before each throw to track your progress.</div>
         <h4>Throws</h4>
         <div class="hist mono" id="hist"><div><span>none yet</span></div></div>
       </div>

@@ -73,32 +73,59 @@ export function drawObject(ctx, kind, x, y, r) {
  * A result player that covers `host` (position: relative). result = the what-if job result.
  * Shows the locked video (or PAN's raw version), the engine's arc and live numbers.
  */
-export function createPlayer(host, { onClose } = {}) {
+export function createPlayer(host, { onClose, side = document.querySelector('#app > aside') } = {}) {
   const el = document.createElement('div');
   el.className = 'player'; el.hidden = true;
   el.innerHTML = `
     <div class="screen">
       <video playsinline muted preload="auto"></video>
       <canvas class="overlay"></canvas>
-      <div class="tag"></div>
+      <div class="tag"><i>PAN</i> · physics-locked</div>
       <button class="close" title="Back (Esc)">✕ Back</button>
-      <div class="verdict"></div>
-      <div class="hud"></div>
-    </div>
-    <div class="bar">
-      <button data-a="play">❚❚</button>
-      <input type="range" min="0" max="1000" value="0" data-a="seek">
-      <span class="mono" data-a="time">0.00 s</span>
-      <button data-a="rate" title="Playback speed">1×</button>
-      <button data-a="locked" class="on" title="The video with the ball locked to the engine's trajectory">Physics-locked</button>
-      <button data-a="raw" title="PAN's own version, before the lock">PAN raw</button>
-      <button data-a="arc" class="on" title="Draw the engine's trajectory">Arc</button>
-      <a data-a="save" download="panacadabra-whatif.mp4"><button>Save video</button></a>
     </div>`;
+  // the right-hand panel while a result is open: same blocks as Throw it (Last throw, Replay)
+  const ps = document.createElement('div');
+  ps.className = 'pside'; ps.hidden = true;
+  ps.innerHTML = `
+    <section class="sec">
+      <h3>This throw <span class="aux" data-a="world"></span></h3>
+      <div class="tiles stats">
+        <div><div class="k">Launch speed</div><div class="v mono" data-a="sSpeed">–</div></div>
+        <div><div class="k">Launch angle</div><div class="v mono" data-a="sAngle">–</div></div>
+        <div><div class="k">Peak height</div><div class="v mono" data-a="sApex">–</div></div>
+        <div><div class="k">Distance</div><div class="v mono" data-a="sRange">–</div></div>
+        <div><div class="k">Flight time</div><div class="v mono" data-a="sTime">–</div></div>
+        <div><div class="k">Gravity</div><div class="v mono" data-a="sG">–</div></div>
+        <div class="wide"><div class="k">Physics check</div><div class="v mono" data-a="sCheck" style="font-size:13px">–</div></div>
+      </div>
+    </section>
+    <section class="sec">
+      <h3>Replay <span class="aux">drag the graph</span></h3>
+      <div class="exHead">
+        <button data-a="play">▶ Replay</button>
+        <input type="range" min="0" max="1000" value="0" data-a="seek" aria-label="Replay time">
+      </div>
+      <div class="tiles exGrid mono">
+        <div><div class="k">Time</div><div class="v" data-a="eTime">–</div></div>
+        <div><div class="k">Speed</div><div class="v" data-a="eSpd">–</div></div>
+        <div><div class="k">Height</div><div class="v" data-a="eH">–</div></div>
+        <div><div class="k">→ sideways</div><div class="v" data-a="eVx" style="color:var(--model)">–</div></div>
+        <div><div class="k">↑ up/down</div><div class="v" data-a="eVy" style="color:var(--guess)">–</div></div>
+        <div><div class="k">Gravity</div><div class="v" data-a="eG" style="color:var(--bad)">–</div></div>
+      </div>
+      <svg class="exG" data-a="graph" viewBox="0 0 300 120" preserveAspectRatio="none"></svg>
+      <div class="note" data-a="note"></div>
+      <div class="pbtns">
+        <button data-a="rate" title="Playback speed">Speed 1×</button>
+        <button data-a="arc" class="on" title="Draw the engine's trajectory">Arc</button>
+        <a data-a="save" download="panacadabra-whatif.mp4"><button>Save video</button></a>
+      </div>
+    </section>`;
+  side?.prepend(ps);
   host.appendChild(el);
   const video = el.querySelector('video'), cv = el.querySelector('canvas'), cx = cv.getContext('2d');
-  const q = (a) => el.querySelector(`[data-a="${a}"]`);
-  let R = null, track = null, showArc = true, raf = 0, rates = [1, 0.5, 0.25], ri = 0, rawMode = false;
+  const q = (a) => el.querySelector(`[data-a="${a}"]`) || ps.querySelector(`[data-a="${a}"]`);
+  let R = null, track = null, showArc = true, raf = 0, rates = [1, 0.5, 0.25], ri = 0, rawMode = false, lastPanel = -1;
 
   function fit() {
     const box = el.querySelector('.screen').getBoundingClientRect();
@@ -113,8 +140,8 @@ export function createPlayer(host, { onClose } = {}) {
     fit();
     const t = video.currentTime, dur = video.duration || 5;
     q('seek').value = Math.round((t / dur) * 1000);
-    q('time').textContent = `${t.toFixed(2)} s`;
-    q('play').textContent = video.paused ? (video.ended ? '↺' : '▶') : '❚❚';
+    q('play').textContent = video.paused ? (video.ended ? '↺ Replay' : '▶ Play') : '❚❚ Pause';
+    if (track && Math.abs(t - lastPanel) > 1e-3) { lastPanel = t; panelAt(t); }
     cx.setTransform(cv.width / 1248, 0, 0, cv.height / 704, 0, 0);
     cx.clearRect(0, 0, 1248, 704);
     if (!track || !showArc) return;
@@ -175,42 +202,87 @@ export function createPlayer(host, { onClose } = {}) {
     lbl(`${(Math.hypot(vx, vy) / ppm).toFixed(1)} m/s`, X + vx * sc + (vx >= 0 ? 10 : -95), Y + vy * sc - 8, C.white, true);
     lbl(`${Math.max(0, (floorY - Y) / ppm).toFixed(2)} m`, X + 8, (Y + floorY) / 2, 'rgba(255,255,255,.8)');
   }
-  function hud() {
+  const unitM = (m) => (m >= 1 ? `${m.toFixed(2)}<span class="u">m</span>` : `${Math.round(m * 100)}<span class="u">cm</span>`);
+  function fillStats() {
     const e = R.engine, v = R.verify || {};
-    const rows = [['World', `${e.world} · g ${e.g}`], ['Throw', `${e.speed} m/s at ${e.angleDeg}°`], ['Released', `${e.releaseHeightM} m up`], ['Object', e.object],
-      ['Flight', `${e.flightS} s (Earth ${e.earth.flightS} s)`], ['Distance', `${e.rangeM} m (Earth ${e.earth.rangeM} m)`]];
-    el.querySelector('.hud').innerHTML = rows.map(([k, v2]) => `<span>${k}</span><span>${v2}</span>`).join('');
+    q('world').textContent = `${e.object} · ${e.world}`;
+    q('sSpeed').innerHTML = `${(+e.speed).toFixed(2)}<span class="u">m/s · ${(e.speed * 3.6).toFixed(1)} km/h</span>`;
+    q('sAngle').innerHTML = `${(+e.angleDeg).toFixed(1)}<span class="u">°</span>`;
+    q('sApex').innerHTML = unitM(Math.max(0, e.peakM - e.releaseHeightM));
+    q('sRange').innerHTML = `${unitM(e.rangeM)}<div class="e">Earth ${e.earth.rangeM} m</div>`;
+    q('sTime').innerHTML = `${(+e.flightS).toFixed(2)}<span class="u">s</span><div class="e">Earth ${e.earth.flightS} s</div>`;
+    q('sG').innerHTML = `${(+e.g).toFixed(2)}<span class="u">m/s²</span>`;
     const ok = v.gravity != null && v.points >= 12 && Math.abs(v.gravity - v.target) <= 0.1 * v.target;
-    el.querySelector('.verdict').innerHTML = ok
-      ? `<b>${v.gravity} m/s²</b> measured · target ${v.target}<br><span style="color:var(--dim)">PAN alone was <b style="color:var(--pan)">${R.pick.raw_rms_cm} cm</b> off; now locked to the engine</span>`
-      : `<b style="color:var(--pan)">Check failed</b> · ball visible for only ${v.points ?? 0} frames. Try a smaller throw.`;
+    q('sCheck').innerHTML = ok
+      ? `<span style="color:var(--ball)">${v.gravity} m/s² measured</span> in the video · target ${v.target}<br><span style="color:var(--dim)">PAN alone was <b style="color:var(--pan)">${R.pick.raw_rms_cm} cm</b> off; locked to the engine</span>`
+      : `<span style="color:var(--pan)">Check failed</span> · ball seen in only ${v.points ?? 0} frames`;
   }
-  function setSource(which) {
-    const t = video.currentTime, playing = !video.paused;
-    rawMode = which === 'raw';
-    video.src = which === 'raw' ? R.raw : R.video;
-    q('locked').classList.toggle('on', which !== 'raw'); q('raw').classList.toggle('on', which === 'raw');
-    el.querySelector('.tag').innerHTML = which === 'raw' ? '<i>PAN</i> · raw' : '<i>PAN</i> · physics-locked';
-    video.addEventListener('loadedmetadata', () => { video.currentTime = t; if (playing) video.play().catch(() => {}); }, { once: true });
+  // the ball's state at video time t, from the engine path (path time = real seconds)
+  function stateAt(t) {
+    const P = track.path, ppm = track.ppm || 200, floorY = track.floorY ?? 640, t0 = P[0][0];
+    const tEnd = track.land ? track.land[0] : P[P.length - 1][0];
+    const tc = Math.min(Math.max(t, t0), tEnd), h = 0.02;
+    const a = posAt(Math.max(t0, tc - h)), b = posAt(Math.min(tEnd, tc + h)), p = posAt(tc);
+    const dt = Math.max(1e-6, Math.min(tEnd, tc + h) - Math.max(t0, tc - h));
+    const vx = Math.abs(b.x - a.x) / dt / ppm, vy = -(b.y - a.y) / dt / ppm;
+    return { tau: tc - t0, vx, vy, speed: Math.hypot(vx, vy), height: Math.max(0, (floorY - p.y) / ppm) };
+  }
+  function panelAt(t) {
+    const s = stateAt(t), e = R.engine, g = R.verify?.gravity ?? e.g;
+    q('eTime').textContent = `${s.tau.toFixed(2)} s`;
+    q('eSpd').textContent = `${s.speed.toFixed(1)} m/s`;
+    q('eH').textContent = `${s.height.toFixed(2)} m`;
+    q('eVx').textContent = `${s.vx.toFixed(1)} m/s`;
+    q('eVy').textContent = `${s.vy > 0.05 ? '+' : ''}${s.vy.toFixed(1)} m/s`;
+    q('eG').textContent = (+g).toFixed(2);
+    q('note').innerHTML = `<span style="color:var(--model)">Sideways</span> stays ${s.vx.toFixed(1)} m/s. <span style="color:var(--guess)">Up/down</span> drops ${(g / 10).toFixed(2)} m/s every 0.1 s: ${e.world} gravity.`
+      + (Math.abs(s.vy) < 0.15 ? ' <b>At the top it still moves sideways.</b>' : '');
+    drawGraph(s.tau);
+  }
+  function drawGraph(cur) {
+    const P = track.path, t0 = P[0][0], tEnd = track.land ? track.land[0] : P[P.length - 1][0], T = Math.max(0.05, tEnd - t0);
+    const W = 300, H = 120, pl = 6, pr = 6, pt = 10, pb = 14, N = 60, rows = [];
+    for (let i = 0; i <= N; i++) rows.push(stateAt(t0 + T * i / N));
+    const vals = rows.flatMap((r) => [r.speed, r.vy, r.vx, 0]);
+    let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad;
+    const X = (tau) => pl + (W - pl - pr) * tau / T, Y = (v) => pt + (H - pt - pb) * (1 - (v - lo) / (hi - lo));
+    const path = (f) => rows.map((r, i) => `${i ? 'L' : 'M'}${X(r.tau).toFixed(1)},${Y(f(r)).toFixed(1)}`).join('');
+    const apexTau = track.apex ? track.apex[0] - t0 : null, c = stateAt(t0 + cur);
+    q('graph').innerHTML = `
+      <line x1="${pl}" x2="${W - pr}" y1="${Y(0)}" y2="${Y(0)}" stroke="#2a323c" stroke-width="1"/>
+      ${apexTau > 0 && apexTau < T ? `<line x1="${X(apexTau)}" x2="${X(apexTau)}" y1="${pt}" y2="${H - pb}" stroke="#2a323c" stroke-dasharray="3 3"/><text x="${X(apexTau) + 3}" y="${H - 3}" fill="#7d8a98" font-size="9" font-family="ui-monospace,monospace">top</text>` : ''}
+      <path d="${path((r) => r.vx)}" fill="none" stroke="${C.model}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
+      <path d="${path((r) => r.vy)}" fill="none" stroke="${C.guess}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
+      <path d="${path((r) => r.speed)}" fill="none" stroke="#fff" stroke-width="2.2" vector-effect="non-scaling-stroke"/>
+      <line x1="${X(cur)}" x2="${X(cur)}" y1="${pt}" y2="${H - pb}" stroke="#fff" stroke-width="1" opacity=".55" vector-effect="non-scaling-stroke"/>
+      <circle cx="${X(cur)}" cy="${Y(c.speed)}" r="3.5" fill="#fff"/>
+      <text x="${pl + 2}" y="${pt}" fill="#fff" font-size="9" font-family="ui-monospace,monospace">speed ${c.speed.toFixed(1)}</text>
+      <text x="${pl + 70}" y="${pt}" fill="${C.model}" font-size="9" font-family="ui-monospace,monospace">→ ${c.vx.toFixed(1)}</text>
+      <text x="${pl + 115}" y="${pt}" fill="${C.guess}" font-size="9" font-family="ui-monospace,monospace">↑ ${c.vy.toFixed(1)}</text>`;
   }
   async function open(result) {
     R = result; track = null;
     try { track = await (await fetch(R.track)).json(); } catch {}
-    el.hidden = false;
-    q('save').href = R.video;
-    hud(); setSource('locked');
+    el.hidden = false; ps.hidden = !track; side?.classList.add('pan-open'); side?.scrollTo?.(0, 0);
+    q('save').href = R.video; lastPanel = -1;
+    fillStats(); video.src = R.video;
     video.loop = false; video.playbackRate = rates[ri];
     video.play().catch(() => {});
     cancelAnimationFrame(raf); draw();
   }
-  function close() { el.hidden = true; video.pause(); cancelAnimationFrame(raf); onClose?.(); }
+  function close() { el.hidden = true; ps.hidden = true; side?.classList.remove('pan-open'); video.pause(); cancelAnimationFrame(raf); onClose?.(); }
   el.querySelector('.close').onclick = close;
   const toggle = () => { if (!video.paused) return video.pause(); if (video.ended || video.currentTime >= (video.duration || 0) - 0.05) video.currentTime = 0; video.play().catch(() => {}); };
   q('play').onclick = toggle;
   q('seek').oninput = (e) => { video.pause(); video.currentTime = (+e.target.value / 1000) * (video.duration || 5); };
-  q('rate').onclick = () => { ri = (ri + 1) % rates.length; video.playbackRate = rates[ri]; q('rate').textContent = `${rates[ri]}×`; };
-  q('locked').onclick = () => setSource('locked');
-  q('raw').onclick = () => setSource('raw');
+  q('rate').onclick = () => { ri = (ri + 1) % rates.length; video.playbackRate = rates[ri]; q('rate').textContent = `Speed ${rates[ri]}×`; };
+  { // drag the graph to scrub, like Throw it
+    const g = q('graph');
+    const at = (e) => { if (!track) return; const r = g.getBoundingClientRect(), P = track.path, t0 = P[0][0], tEnd = track.land ? track.land[0] : P[P.length - 1][0];
+      const f = Math.min(1, Math.max(0, (e.clientX - r.left - r.width * 6 / 300) / (r.width * 288 / 300))); video.pause(); video.currentTime = t0 + f * (tEnd - t0); };
+    g.addEventListener('pointerdown', (e) => { g.setPointerCapture(e.pointerId); at(e); });
+    g.addEventListener('pointermove', (e) => { if (e.buttons) at(e); });
+  }
   q('arc').onclick = () => { showArc = !showArc; q('arc').classList.toggle('on', showArc); };
   window.addEventListener('keydown', (e) => {
     if (el.hidden || e.target.closest?.('input, textarea')) return;

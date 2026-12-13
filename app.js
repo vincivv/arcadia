@@ -848,7 +848,6 @@ function render(det, t) {
   $('hint').textContent = performance.now() < hintUntil ? hint
     : clickMode === 'pick' ? 'Click on the ball to sample its color'
     : clickMode === 'floor' ? 'Click where the ball will land (floor / table edge)'
-    : clickMode === 'guess' ? 'Click on the floor where you think it lands'
     : calibrating ? `Hold the ball still in the throw plane… ${calibrating.length}/20`
     : '';
   $('hint').style.display = $('hint').textContent ? '' : 'none';
@@ -914,14 +913,11 @@ function setBanner() {
   if (needPick()) html = `<span class="step" style="color:var(--guess)">STEP 1</span>Hold up the ball and <b style="color:var(--ball)">click it</b>`;
   else if (state === 'flight' && phase === 'recording') html = `<span class="step" style="color:var(--bad)">●</span><span style="color:var(--model)">TRACKING · predicting landing</span>`;
   else if (phase === 'recording') html = `<span class="step" style="color:var(--bad)">● REC ${recStartT != null ? (nowT - recStartT).toFixed(1) : '0.0'}s</span>Throw now`;
-  else if (phase === 'ready' && !last) html = guessX == null
-    ? `<span class="step">READY</span>Guess <kbd>G</kbd>, then <b>Start</b>`
-    : `<span class="step">READY</span>Press <b>Start</b>, then throw`;
+  else if (phase === 'ready' && !last) html = `<span class="step">READY</span>Press <b>Start</b>, then throw`;
   else if (last) {
-    const g = last.guessX != null ? Math.abs(last.guessX - last.landX) : null, m = last.early ? Math.abs(last.early.x - last.landX) : null;
+    const m = last.early ? Math.abs(last.early.x - last.landX) : null;
     html = `<span class="step">3</span>` +
       (m != null ? `Model off by <span style="color:var(--model)">${fmtCm(m)}</span>` : 'Throw tracked') +
-      (g != null ? ` · you off by <span style="color:var(--guess)">${fmtCm(g)}</span>` : '') +
       '';
   }
   if (b.innerHTML !== html) b.innerHTML = html;
@@ -996,7 +992,7 @@ function updatePanel() {
   const L = last, set = (id, v) => { $(id).innerHTML = v; };
   const u = (v, unit) => `${v}<span class="u">${unit}</span>`;
   if (!L) {
-    ['sSpeed', 'sAngle', 'sApex', 'sRange', 'sTime', 'sG', 'sLock', 'cGuess', 'cModel', 'cReal'].forEach((id) => set(id, '–'));
+    ['sSpeed', 'sAngle', 'sApex', 'sRange', 'sTime', 'sG', 'sLock', 'cModel', 'cReal'].forEach((id) => set(id, '–'));
   } else {
     const pp = ppm();
     set('sSpeed', L.lpar ? u(L.lpar.speed.toFixed(2), `m/s · ${(L.lpar.speed * 3.6).toFixed(1)} km/h`) : '?');
@@ -1009,7 +1005,6 @@ function updatePanel() {
     set('sLock', L.lockTau != null
       ? `<span class="lock">locked ${L.lockTau.toFixed(2)} s after release</span> · ${Math.round(100 * L.lockTau / Math.max(L.flightT, 1e-3))}% into flight`
       : 'never settled (short arc)');
-    set('cGuess', L.guessX != null ? `${fmtCm(L.guessX - L.landX)} off` : '–');
     set('cModel', L.early ? `${fmtCm(L.early.x - L.landX)} off @${L.early.tau.toFixed(2)}s` : '–');
     set('cReal', `${pp ? (L.range / pp).toFixed(2) + ' m' : Math.round(L.range) + ' px'}${L.measured ? '' : ' (extrap.)'}`);
   }
@@ -1017,7 +1012,6 @@ function updatePanel() {
   const h = $('hist');
   h.innerHTML = history.length ? history.map((x, i) => `<div><span>#${history.length - i} ${fmtCm(x.range)}${x.angle != null ? ` · ${x.angle.toFixed(0)}°` : ''}</span><span>${x.err != null ? `model ${fmtCm(x.err)}` : ''}${x.guess != null ? ` · you ${fmtCm(x.guess)}` : ''}</span></div>`).join('')
     : '<div><span>none yet</span></div>';
-  drawProgress();
 }
 function updateGhostText() {
   $('gAngleV').textContent = `${ghost.angle >= 0 ? '+' : ''}${ghost.angle}°`;
@@ -1076,20 +1070,17 @@ view.addEventListener('click', (e) => {
     ballColor = { h, s, v }; saveBallColor();
     toast('Ball colour locked');
   } else if (clickMode === 'floor') { floorY = p.y; floorSrc = 'manual'; toast('Floor set'); }
-  else if (clickMode === 'guess') { guessX = p.x; last = null; updatePanel(); toast('Guess placed. Press Start, then throw.'); }
   setMode(null);
 });
 function setMode(m) {
   clickMode = clickMode === m ? null : m;
   $('btnPick').classList.toggle('on', clickMode === 'pick');
   $('btnFloor').classList.toggle('on', clickMode === 'floor');
-  $('btnGuess').classList.toggle('on', clickMode === 'guess');
 }
 function setRange(id, v) { $(id).value = v; $(id).dispatchEvent(new Event('input')); }
 
 $('btnPick').onclick = () => setMode('pick');
 $('btnFloor').onclick = () => setMode('floor');
-$('btnGuess').onclick = () => setMode('guess');
 $('btnCal').onclick = () => {
   calibrating = calibrating ? null : []; $('btnCal').classList.toggle('on', !!calibrating);
 };
@@ -1121,7 +1112,7 @@ document.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
   const key = e.key.toLowerCase();
   if (key === ' ' || key === 'enter') { e.preventDefault(); ctlPress(); }
-  else if (key === 'p') setMode('pick'); else if (key === 'f') setMode('floor'); else if (key === 'g') setMode('guess');
+  else if (key === 'p') setMode('pick'); else if (key === 'f') setMode('floor');
   else if (key === 'c') $('btnCal').click(); else if (key === 'i') $('btnIgnore').click();
   else if (key === 'm') $('btnMask').click(); else if (key === 'r') resetThrows(true);
 });

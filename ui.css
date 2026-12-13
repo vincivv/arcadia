@@ -106,7 +106,7 @@ details.why b { color: var(--text); font-weight: 600; }
 .glass { background: rgba(10,11,13,.72); border: 1px solid var(--line2); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 
 /* ---------- result player: covers the stage ---------- */
-.player { position: absolute; inset: 0; background: #000; display: grid; grid-template-rows: 1fr auto; z-index: 20; }
+.player { position: absolute; inset: 0; background: #000; display: grid; grid-template-rows: 1fr; z-index: 20; }
 .player[hidden] { display: none; }
 .player .screen { position: relative; display: grid; place-items: center; overflow: hidden; }
 .player video, .player canvas.overlay { position: absolute; max-width: 100%; max-height: 100%; }
@@ -127,6 +127,23 @@ details.why b { color: var(--text); font-weight: 600; }
 .player .bar .sep { width: 1px; height: 20px; background: var(--line); }
 .player .verdict { position: absolute; left: 12px; bottom: 12px; padding: 8px 12px; border-radius: var(--r); font-size: 12.5px; max-width: 46%; line-height: 1.45; }
 .player .verdict b { color: var(--ball); }
+
+/* ---------- result panel: replaces the right-hand panel while a PAN video is open (same blocks as Throw it) ---------- */
+aside.pan-open > :not(.pside) { display: none !important; }
+.pside[hidden] { display: none; }
+.pside .tiles.stats { --cols: 2; }
+.pside .tiles.stats .v { font-size: 20px; white-space: normal; line-height: 1.25; }
+.pside .tiles.stats .wide { grid-column: 1 / -1; }
+.pside .tiles .u { font-size: 11.5px; color: var(--dim); font-weight: 500; margin-left: 3px; }
+.pside .exHead { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.pside .exHead input { flex: 1; }
+.pside button { background: var(--raised); color: var(--text); border: 1px solid var(--line2); border-radius: 7px; padding: 4px 10px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.pside button.on { color: var(--ball); border-color: color-mix(in srgb, var(--ball) 55%, transparent); }
+.pside .exGrid .v { font-size: 15px; }
+.pside .exG { width: 100%; height: 110px; display: block; margin-top: 8px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--r); cursor: crosshair; touch-action: none; }
+.pside .note { font-size: 12px; color: var(--faint); margin-top: 6px; line-height: 1.45; }
+.pside .note b { color: var(--text); }
+.pside .pbtns { display: flex; gap: 6px; margin-top: 10px; }
 
 /* ---------- narrow screens: stack the stage above the panel ---------- */
 @media (max-width: 960px) {
