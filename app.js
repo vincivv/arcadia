@@ -218,7 +218,7 @@ async function startCamera(deviceId) {
     const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
     const sel = $('camera'), cur = stream.getVideoTracks()[0].getSettings().deviceId;
     sel.innerHTML = devs.map((d, i) => `<option value="${d.deviceId}" ${d.deviceId === cur ? 'selected' : ''}>${d.label || 'Camera ' + (i + 1)}</option>`).join('');
-    srcEl = video; srcW = video.videoWidth; srcH = video.videoHeight; setupSizes();
+    srcEl = camSource(); srcW = video.videoWidth; srcH = video.videoHeight; setupSizes(); pumpFlip();
     floorY = null; floorSrc = null; floorHits = [];
     const fr = stream.getVideoTracks()[0].getSettings().frameRate;
     probeShutter(stream.getVideoTracks()[0]);
@@ -275,17 +275,38 @@ function setupSizes() {
 
 // ---------- frame loop ----------
 let loopToken = 0;
+// A webcam shows the true view (your left is on the screen's right), which reads as mirrored.
+// Flip camera frames once, at the source, so tracking, arcs and the photo sent to PAN all agree.
+const camFlip = document.createElement('canvas'), camFlipX = camFlip.getContext('2d');
+let flipCam = localStorage.getItem('panacadabra.flipCam') !== '0';
+function camSource() {
+  if (!flipCam) return video;
+  camFlip.width = video.videoWidth; camFlip.height = video.videoHeight;
+  return camFlip;
+}
+function pumpFlip() {
+  if (srcEl !== camFlip) return;
+  camFlipX.setTransform(-1, 0, 0, 1, camFlip.width, 0); camFlipX.drawImage(video, 0, 0);
+}
+function setFlip(on) {
+  flipCam = on; localStorage.setItem('panacadabra.flipCam', on ? '1' : '0');
+  $('btnFlip').classList.toggle('on', on);
+  if (srcKind === 'camera' && video.srcObject) { srcEl = camSource(); resetThrows(false); loopVideo(); }
+  toast(on ? 'Camera flipped left-right.' : 'Camera not flipped.', 2.5);
+}
+
 function loopVideo() {
   const my = ++loopToken;
   if ('requestVideoFrameCallback' in HTMLVideoElement.prototype) {
     const cb = (now, meta) => {
-      if (my !== loopToken || srcEl !== video) return;
+      if (my !== loopToken || (srcEl !== video && srcEl !== camFlip)) return;
+      pumpFlip();
       const t = meta.captureTime != null ? meta.captureTime / 1000 : meta.mediaTime > 0 ? meta.mediaTime : (meta.expectedDisplayTime ?? now) / 1000;
       frame(t); video.requestVideoFrameCallback(cb);
     };
     video.requestVideoFrameCallback(cb);
   } else {
-    const cb = () => { if (my !== loopToken || srcEl !== video) return; frame(performance.now() / 1000); requestAnimationFrame(cb); };
+    const cb = () => { if (my !== loopToken || (srcEl !== video && srcEl !== camFlip)) return; pumpFlip(); frame(performance.now() / 1000); requestAnimationFrame(cb); };
     requestAnimationFrame(cb);
   }
 }
@@ -1077,6 +1098,8 @@ $('btnIgnore').onclick = () => {
 };
 $('btnMask').onclick = () => { showMask = !showMask; $('btnMask').classList.toggle('on', showMask); };
 $('ctl').onclick = ctlPress;
+$('btnFlip').onclick = () => setFlip(!flipCam);
+$('btnFlip').classList.toggle('on', flipCam);
 $('btnClip').onclick = () => {
   if (!lastClip) return;
   const a = document.createElement('a'); a.href = URL.createObjectURL(lastClip);
