@@ -1,4 +1,4 @@
-// Run Panacadabra's own detector (core.js) on a PAN clip and measure the timing.
+// Run Arcadia's own detector (core.js) on a PAN clip and measure the timing.
 // Usage: node spike/track.mjs throw-earth | throw-moon | crash
 import { spawn } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';

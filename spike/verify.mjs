@@ -1,4 +1,4 @@
-// Measure a clip with Panacadabra's own core.js: gravity from the fitted parabola, distance from the engine's arc, ghost balls.
+// Measure a clip with Arcadia's own core.js: gravity from the fitted parabola, distance from the engine's arc, ghost balls.
 // Usage: node verify.mjs lock-moon-s1 [output.mp4|locked.mp4]
 import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';

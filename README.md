@@ -1,6 +1,6 @@
-# Panacadabra
+# Arcadia
 
-Throw a ball at your webcam and Panacadabra measures the throw. Then ask "what if I threw it on the Moon?" or "what if it were a bowling ball?" The physics engine computes the answer, and **PAN**, a world model, films that what-if in your own room.
+Throw a ball at your webcam and Arcadia measures the throw. Then ask "what if I threw it on the Moon?" or "what if it were a bowling ball?" The physics engine computes the answer, and **PAN**, a world model, films that what-if in your own room.
 
 PAN gets the story right but not the physics: on its own, its Moon ball lands 45–90 cm away from where real Moon gravity would put it. So we never show PAN's physics. A **physics lock** takes PAN's video, keeps everything PAN made (you, the room, the throw, the lighting), and pins the ball to the engine's trajectory. Then we re-measure the result: the locked video measures **exactly 1.62 m/s²** on the Moon.
 
