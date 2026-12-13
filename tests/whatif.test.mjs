@@ -45,3 +45,12 @@ test('caption: 7 keys in order, events cover the clip with no gaps, actions name
   assert.equal(t, timing.seconds);
   assert.ok(JSON.stringify(c).length < 5500, 'caption fits the 1536-token prompt limit');
 });
+
+test('frame fit: a huge Moon throw is refused, the suggested speed fits, defaults fit', async () => {
+  const { imaginedFit, OBJECTS, WORLDS } = await import('../whatif-core.js');
+  const big = imaginedFit(OBJECTS.basketball, { speed: 5.2, angleDeg: 57, g: WORLDS.moon.g });
+  assert.equal(big.fits, false);
+  assert.ok(big.best > 1 && big.best < 5.2);
+  assert.equal(imaginedFit(OBJECTS.basketball, { speed: big.best, angleDeg: 57, g: WORLDS.moon.g }).fits, true);
+  assert.equal(imaginedFit(OBJECTS.tennis, { speed: 2.2, angleDeg: 45, g: WORLDS.moon.g }).fits, true);
+});

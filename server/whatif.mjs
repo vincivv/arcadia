@@ -6,7 +6,11 @@ import { spawn } from 'node:child_process';
 import { generate, uploadBytes } from './pan.mjs';
 import { startJob, runPython, dataUrlBytes, getJob, JOBS_DIR } from './jobs.mjs';
 import { describeFrame } from './describe.mjs';
-import { WORLDS, OBJECTS, arc, captionTiming, throwCaption, imaginedScene, imaginedGeometry, flightNumbers, PAN_W, PAN_H } from '../whatif-core.js';
+import { WORLDS, OBJECTS, arc, captionTiming, throwCaption, imaginedScene, imaginedGeometry, imaginedFit, frameFit, maxFitSpeed, flightNumbers, PAN_W, PAN_H } from '../whatif-core.js';
+
+function tooBig(fit, best, units = 'm/s') {
+  return `This throw is too big to film in one shot: the ball ${fit.tooHigh ? 'flies above the top of the frame' : 'lands outside the frame'}. Try ${best} ${units} or less.`;
+}
 
 const STAGES = ['Reading the scene', 'Computing the physics', 'Rendering with PAN', 'Locking to the physics', 'Checking the result'];
 const RELEASE_AT = 0.9; // s into the clip: time PAN gets for the wind-up before the ball leaves the hand
@@ -53,11 +57,11 @@ function firstFrame(mp4, jpg) {
   });
 }
 
-async function lockAndFinish(ctx, { gens, wi, color, ballM, ppm, floorY, direction, caption, engine, scene, extra = {} }) {
+async function lockAndFinish(ctx, { gens, wi, color, ballM, ppm, ppmHint = null, floorY, direction, caption, engine, scene, extra = {} }) {
   ctx.stage('Locking to the physics', 'measuring PAN\'s versions');
   const req = {
     clips: gens.map((g) => `${g.folder}/output.mp4`), out: ctx.dir,
-    g: wi.g, speed: wi.speed, angleDeg: wi.angleDeg, direction, ppm, floorY, ballM,
+    g: wi.g, speed: wi.speed, angleDeg: wi.angleDeg, direction, ppm, ppmHint, fitFrame: !ppm, floorY, ballM,
     restitution: OBJECTS[wi.object].restitution, releaseHint: RELEASE_AT, color,
   };
   await writeFile(`${ctx.dir}/lock-request.json`, JSON.stringify(req, null, 2));
@@ -120,6 +124,8 @@ export function startWhatIf(body) {
 
     ctx.stage('Computing the physics');
     const path = arc({ x0: T.release.x, y0: T.release.y, speed: wi.speed, angleDeg: wi.angleDeg, direction, g: wi.g, ppm: T.ppm, floorY: T.floorY, e: obj.restitution });
+    const fit = frameFit(path);
+    if (!fit.fits) throw new Error(tooBig(fit, maxFitSpeed({ x0: T.release.x, y0: T.release.y, speed: wi.speed, angleDeg: wi.angleDeg, direction, g: wi.g, ppm: T.ppm, floorY: T.floorY, e: obj.restitution }).toFixed(1)));
     const timing = captionTiming(path, RELEASE_AT);
     const caption = throwCaption({ scene, object: obj.look ? obj : null, path, timing, g: wi.g, direction });
     const engine = { ...engineNumbers(wi, Math.max(0, (T.floorY - T.release.y) / T.ppm)), timing };
@@ -137,10 +143,12 @@ export function startGenerate(body) {
   const obj = OBJECTS[wi.object];
   const seeds = [11, 23, 37].slice(0, num(body.seeds, 1, 3, 3));
   const place = String(body.place || '').slice(0, 200);
+  const geo = imaginedGeometry(obj);
+  const fit = imaginedFit(obj, wi);
+  if (!fit.fits) throw new Error(tooBig(fit, fit.best.toFixed(1)));  // refuse before spending any PAN credits
   return startJob('imagine', STAGES, async (ctx) => {
     ctx.stage('Reading the scene', 'writing the scene for PAN');
     const scene = imaginedScene(place, obj);
-    const geo = imaginedGeometry(obj);
 
     ctx.stage('Computing the physics');
     const path = arc({ x0: geo.x0, y0: geo.y0, speed: wi.speed, angleDeg: wi.angleDeg, direction: 1, g: wi.g, ppm: geo.ppm, floorY: geo.floorY, e: obj.restitution });
@@ -152,7 +160,7 @@ export function startGenerate(body) {
     ctx.stage('Rendering with PAN');
     const gens = await renderSeeds(ctx, { caption, seconds: timing.seconds, seeds });
     // the scale comes from the ball's real size and the floor from where PAN's ball comes to rest
-    const result = await lockAndFinish(ctx, { gens, wi, color: obj.color, ballM: obj.diameterM, ppm: null, floorY: null, direction: 1, caption, engine, scene, extra: { place } });
+    const result = await lockAndFinish(ctx, { gens, wi, color: obj.color, ballM: obj.diameterM, ppm: null, ppmHint: geo.ppm, floorY: null, direction: 1, caption, engine, scene, extra: { place } });
     await copyFile(`${ctx.dir}/frame0.jpg`, `${ctx.dir}/start.jpg`).catch(() => {});
     const h0 = Math.max(0, (result.pick.floorY - result.pick.release[1]) / result.pick.ppm);
     result.engine = { ...engineNumbers(wi, h0), timing };

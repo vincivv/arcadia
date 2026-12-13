@@ -139,11 +139,13 @@ export function createPlayer(host, { onClose } = {}) {
   }
   function hud() {
     const e = R.engine, v = R.verify || {};
-    const rows = [['World', `${e.world} · g ${e.g}`], ['Throw', `${e.speed} m/s at ${e.angleDeg}°`], ['Object', e.object],
+    const rows = [['World', `${e.world} · g ${e.g}`], ['Throw', `${e.speed} m/s at ${e.angleDeg}°`], ['Released', `${e.releaseHeightM} m up`], ['Object', e.object],
       ['Flight', `${e.flightS} s (Earth ${e.earth.flightS} s)`], ['Distance', `${e.rangeM} m (Earth ${e.earth.rangeM} m)`]];
     el.querySelector('.hud').innerHTML = rows.map(([k, v2]) => `<span>${k}</span><span>${v2}</span>`).join('');
-    const g = v.gravity != null ? `<b>${v.gravity} m/s²</b> measured in this video (target ${v.target})` : 'Gravity check: flight too short to fit';
-    el.querySelector('.verdict').innerHTML = `${g}.<br>PAN's own version was <b style="color:var(--pan)">${R.pick.raw_rms_cm} cm</b> off the physics; the lock pins the ball to the engine's path.`;
+    const ok = v.gravity != null && v.points >= 12 && Math.abs(v.gravity - v.target) <= 0.1 * v.target;
+    el.querySelector('.verdict').innerHTML = ok
+      ? `<b>${v.gravity} m/s²</b> measured in this video (target ${v.target}).<br>PAN's own version was <b style="color:var(--pan)">${R.pick.raw_rms_cm} cm</b> off the physics; the lock pins the ball to the engine's path.`
+      : `<b style="color:var(--pan)">Check failed:</b> the ball was not visible long enough to measure gravity (${v.points ?? 0} frames). Try a smaller throw so it stays in the frame.`;
   }
   function setSource(which) {
     const t = video.currentTime, playing = !video.paused;

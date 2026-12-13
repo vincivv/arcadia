@@ -1147,7 +1147,7 @@ $('gGrav').addEventListener('click', (e) => {
   try {
     $('source').value = 'camera';
     await setSource('camera');
-    if (srcEl !== video) throw new Error('no camera');
+    if (srcEl !== video && srcEl !== camFlip) throw new Error('no camera');
   } catch {
     $('source').value = 'sim';
     await setSource('sim');

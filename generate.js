@@ -1,6 +1,6 @@
 // "Imagine it": no camera. The student sets up a throw; the engine answers instantly (diagram + numbers);
 // PAN films the same throw in a place they describe; the server's physics lock pins the ball to the answer.
-import { WORLDS, OBJECTS, flightNumbers } from './whatif-core.js';
+import { WORLDS, OBJECTS, flightNumbers, imaginedFit } from './whatif-core.js';
 import { runJob, createPlayer, showError } from './pan-ui.js';
 
 const $ = (id) => document.getElementById(id);
@@ -25,6 +25,13 @@ $('place').addEventListener('input', (e) => { S.place = e.target.value; [...$('p
 $('speed').addEventListener('input', (e) => { S.speed = +e.target.value / 10; update(); });
 $('angle').addEventListener('input', (e) => { S.angle = +e.target.value; update(); });
 
+// ---------- does it fit in one shot? ----------
+let fitBest = null;
+$('fitBtn').addEventListener('click', () => {
+  if (fitBest == null) return;
+  S.speed = fitBest; $('speed').value = Math.round(fitBest * 10); update();
+});
+
 // ---------- the engine's answer ----------
 function numbers(g) { return flightNumbers({ speed: S.speed, angleDeg: S.angle, g, h0: H0 }); }
 function update() {
@@ -40,8 +47,13 @@ function update() {
     ? `Gravity pulls down at <b>9.81 m/s²</b>. The horizontal speed never changes; gravity only bends the path down.`
     : `${W.name} pulls ${ratio > 1 ? `<b>${ratio.toFixed(1)}× weaker</b>` : `<b>${(1 / ratio).toFixed(1)}× stronger</b>`} than Earth (${W.g} m/s²). The ball leaves your hand exactly the same way, so it rises ${ratio > 1 ? 'higher' : 'less'} and stays up ${ratio > 1 ? 'longer' : 'shorter'}: ${n.flightS.toFixed(2)} s instead of ${e.flightS.toFixed(2)} s.`
     + (OBJECTS[S.object].massKg >= 3 ? ` A ${OBJECTS[S.object].massKg} kg bowling ball follows the same path as a tennis ball: mass does not change how things fall.` : '');
-  $('go').disabled = busy;
-  $('go').textContent = busy ? 'Generating with PAN…' : `▶ Generate with PAN · ${WORLDS[S.world].name}`;
+  const fit = imaginedFit(OBJECTS[S.object], { speed: S.speed, angleDeg: S.angle, g: W.g });
+  fitBest = fit.fits ? null : fit.best;
+  $('fitNote').hidden = fit.fits;
+  if (!fit.fits) $('fitMsg').innerHTML = `Too big to film in one shot: the ball ${fit.tooHigh ? 'flies above the top of the frame' : 'lands outside the frame'}. The physics is right; the camera can't see it. <b>${fitBest.toFixed(1)} m/s</b> or less fits.`;
+  $('go').disabled = busy || !fit.fits;
+  $('go').textContent = busy ? 'Generating with PAN…' : fit.fits ? `▶ Generate with PAN · ${WORLDS[S.world].name}` : 'Too big to film: lower the speed';
+  $('chain').disabled = !fit.fits;
   $('chain').hidden = !last || busy;
   $('chainNote').hidden = !last || busy;
   $('again').hidden = !last || busy;

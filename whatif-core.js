@@ -48,6 +48,19 @@ export function arc({ x0, y0, speed, angleDeg, direction = 1, g, ppm, floorY, e 
   }
   return { pts, apex: apex || { t: 0, x: x0, y: y0 }, land, dt };
 }
+/** Can PAN film this in one shot? The top of the arc must stay below the top edge and the ball must land inside the frame. */
+export function frameFit(path, margin = 24) {
+  const tooHigh = path.apex.y < margin;
+  const tooFar = !path.land || path.land.x > PAN_W - margin || path.land.x < margin;
+  return { fits: !tooHigh && !tooFar, tooHigh, tooFar };
+}
+/** The fastest throw (same angle) that still fits in the frame, rounded down to 0.1 m/s. */
+export function maxFitSpeed(args) {
+  let lo = 0.3, hi = args.speed;
+  if (frameFit(arc({ ...args, speed: hi })).fits) return hi;
+  for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; if (frameFit(arc({ ...args, speed: m })).fits) lo = m; else hi = m; }
+  return Math.floor(lo * 10) / 10;
+}
 export function at(path, t) {
   const i = Math.max(0, Math.min(path.pts.length - 1, Math.round(t / path.dt)));
   return path.pts[i];
@@ -169,6 +182,18 @@ export function imaginedScene(place, object) {
 }
 
 /** Rough release geometry for generate mode, in PAN px (refined later by the lock from PAN's actual video). */
+/** The arc an imagined throw makes in PAN's frame. */
+export function imaginedArc(object, { speed, angleDeg, g }) {
+  const geo = imaginedGeometry(object);
+  return arc({ x0: geo.x0, y0: geo.y0, speed, angleDeg, direction: 1, g, ppm: geo.ppm, floorY: geo.floorY, e: object?.restitution ?? 0.6 });
+}
+/** Will an imagined throw fit in PAN's shot? PAN sometimes frames the scene up to ~15% tighter than planned, so check at 1.15× scale. */
+export function imaginedFit(object, { speed, angleDeg, g }, safety = 1.15) {
+  const geo = imaginedGeometry(object);
+  const a = { x0: geo.x0, y0: geo.y0, speed, angleDeg, direction: 1, g, ppm: geo.ppm * safety, floorY: geo.floorY, e: object?.restitution ?? 0.6 };
+  const fit = frameFit(arc(a));
+  return { ...fit, best: fit.fits ? speed : maxFitSpeed(a) };
+}
 export function imaginedGeometry(object) {
   const ppm = 210, floorY = 640;
   const d = (object?.diameterM || 0.067) * ppm;

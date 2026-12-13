@@ -69,3 +69,5 @@
   html body .player .hud, html body .player .legend { display: none; }
   html body .player .verdict { font-size: 11px; max-width: 70%; padding: 6px 8px; }
 }
+.panNote[hidden] { display: none; }
+.fitNote { border-color: #6b4a1a; color: var(--text); }

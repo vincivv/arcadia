@@ -85,7 +85,10 @@ def blobs(mask, min_area=12):
 
 def ball_blobs(f, model, exp_area=None):
     """Round-ish blobs of the ball's colour, found at half resolution, in full-resolution coordinates."""
-    half = blobs(color_mask(f[::2, ::2], model), min_area=3)
+    mask = color_mask(f[::2, ::2], model)
+    if model.get('kind') == 'dark':  # glossy reflections punch holes in a black ball: close them so it stays one blob
+        mask = ndimage.binary_closing(mask, iterations=2)
+    half = blobs(mask, min_area=3)
     out = []
     for b in half:
         b = dict(x=b['x'] * 2 + 0.5, y=b['y'] * 2 + 0.5, area=b['area'] * 4, bw=b['bw'] * 2, bh=b['bh'] * 2, fill=b['fill'])
@@ -206,6 +209,26 @@ def arc(x0, y0, speed, angle, direction, g, ppm, floor_y, e, vx_keep=0.9, dt=1 /
     return (lambda tt: (np.interp(tt, ts, xs), np.interp(tt, ts, ys))), land, apex
 
 
+def fit_ppm(ppm, rel, floor_y, req, direction, W, margin=24):
+    """Largest scale <= ppm at which the computed throw stays in the frame (top of the arc below the top edge,
+    landing inside the frame). Imagined scenes have no true scale, so we keep the throw filmable."""
+    th = np.radians(req['angleDeg']); g = req['g']
+    vx, vy = req['speed'] * np.cos(th), req['speed'] * np.sin(th)
+    def fits(p):
+        if rel['y'] - vy * vy / (2 * g) * p < margin:
+            return False
+        drop = max(0.0, (floor_y - rel['y']) / p)
+        land_x = rel['x'] + direction * vx * (vy + np.sqrt(vy * vy + 2 * g * drop)) / g * p
+        return margin <= land_x <= W - margin
+    if fits(ppm):
+        return ppm
+    lo, hi = ppm / 4, ppm
+    for _ in range(30):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if fits(mid) else (lo, mid)
+    return lo
+
+
 def score(pts, k_rel, path, t_end, s=1.0):
     t_rel = k_rel / FPS
     have = [(k / FPS, p['x'], p['y']) for k, p in enumerate(pts) if p and k >= k_rel]
@@ -314,19 +337,23 @@ def analyse(path, req):
     frames = read_frames(path)
     model = req['color']
     ppm = req.get('ppm')
-    exp_area = np.pi * (req['ballM'] * ppm / 2) ** 2 if ppm else None
+    hint = req.get('ppmHint')  # the scale the shot was planned at (imagined scenes)
+    exp_area = np.pi * (req['ballM'] * (ppm or hint) / 2) ** 2 if (ppm or hint) else None
     start = tuple(req['startBall']) if req.get('startBall') else None
     pts = track(frames, model, exp_area, start)
     seen = [p for p in pts if p]
     if len(seen) < 10:
         return dict(path=path, error='ball not found in the video'), None
-    # ball radius from its sharpest views (smallest side of the box is the least blurred)
-    sides = sorted(min(p['bw'], p['bh']) for p in seen)
-    r = max(4.0, float(np.median(sides[: max(3, len(sides) // 3)])) / 2)
+    # ball radius: the box's short side is its diameter (blur only stretches the long side). Use the upper-middle
+    # views: the smallest boxes are the ball half-hidden in the hand or a stray speck of the same colour.
+    sides = np.array(sorted(min(p['bw'], p['bh']) for p in seen), float)
+    r = max(3.0, float(np.median(sides[len(sides) // 2: max(len(sides) // 2 + 1, int(len(sides) * 0.9))])) / 2)
     calibrated = 'request'
     if not ppm:
         ppm = 2 * r / req['ballM']
         calibrated = 'ball size'
+        if hint and not (hint / 1.6 <= ppm <= hint * 1.6):  # implausible for the planned shot: trust the plan
+            ppm, r, calibrated = float(hint), req['ballM'] * hint / 2, f'planned shot (ball measured {2 * r:.0f} px, implausible)'
     hint_k = int(round(req.get('releaseHint', 1.0) * FPS))
     direction = 1 if req.get('direction', 1) >= 0 else -1
     floor_y = req.get('floorY')
@@ -340,6 +367,13 @@ def analyse(path, req):
         if floor_y < rel['y'] + 0.15 * ppm:
             floor_y = rel['y'] + 1.0 * ppm
         floor_src = 'ball resting height'
+    clamp = 1.0
+    if req.get('fitFrame') and calibrated != 'request':
+        p_fit = fit_ppm(ppm, rel, floor_y, req, direction, frames[0].shape[1])
+        clamp = ppm / p_fit
+        if p_fit < ppm * 0.995:
+            calibrated += f', limited to {p_fit:.0f} px/m so the throw stays in the frame (ball says {ppm:.0f})'
+            ppm = p_fit
     t_rel = k_rel / FPS
     traj, land, apex = arc(rel['x'], rel['y'], req['speed'], req['angleDeg'], direction, req['g'], ppm, floor_y,
                            req.get('restitution', 0.6))
@@ -352,7 +386,10 @@ def analyse(path, req):
     info = dict(path=path, k_rel=k_rel, t_rel=round(t_rel, 3), release_how=how, direction=direction, release=[round(rel['x'], 1), round(rel['y'], 1)],
                 ppm=round(ppm, 2), ppm_from=calibrated, floorY=round(floor_y, 1), floor_from=floor_src, r_px=round(r, 1),
                 land_s=round(t_land, 3), raw_rms_cm=round(raw_rms / ppm * 100, 1), retime=s_best,
-                retimed_rms_cm=round(min(rms) / ppm * 100, 1), seen=len(seen), frames=len(frames))
+                retimed_rms_cm=round(min(rms) / ppm * 100, 1), seen=len(seen), frames=len(frames), clamp=round(clamp, 2))
+    # how we rank takes: closeness to the physics, but a take framed so tight that we had to shrink the scale a lot
+    # looks wrong (the person is big, the throw is slow), so it pays for that
+    info['rank'] = round(info['retimed_rms_cm'] * clamp ** 1.5, 1)
     return info, dict(frames=frames, pts=pts, traj=traj, plate=plate, r=r, model=model, land=land, apex=apex)
 
 
@@ -376,13 +413,23 @@ def render(info, d, out_dir):
         out = f
         # erase PAN's ball wherever it is: the tracked one, plus ball-like blobs ahead of the release point
         # (never behind it, where the thrower is: dark hair or clothes can look like a dark ball)
+        # Just past the hand only round blobs count (a sleeve is long, a ball is round); bigger PAN balls
+        # (rolling toward the camera) count too, each erased at its own size. Erasing a static object is harmless:
+        # it is replaced by the background, which already contains it.
         tracked = seq_pts[k]
-        ahead = lambda b: (b['x'] - rel_x) * direction > 2.5 * r
-        cands = [b for b in ball_blobs(f, model, np.pi * r * r) if ahead(b) or (tracked and np.hypot(b['x'] - tracked['x'], b['y'] - tracked['y']) < 3 * r)]
+        exp = np.pi * r * r
+        def wanted(b):
+            d = (b['x'] - rel_x) * direction
+            if tracked and np.hypot(b['x'] - tracked['x'], b['y'] - tracked['y']) < 3 * r:
+                return True
+            round_ = b['fill'] >= 0.55 and max(b['bw'], b['bh']) <= 1.7 * min(b['bw'], b['bh']) + 2
+            return d > 2.5 * r or (d > 0.6 * r and round_)
+        cands = [b for b in ball_blobs(f, model) if exp * 0.2 < b['area'] < exp * 9 and wanted(b)]
         if tracked and not any(np.hypot(b['x'] - tracked['x'], b['y'] - tracked['y']) < r for b in cands):
             cands.append(tracked)
         for p in cands:
-            out = erase(out, plate, p, r, model, contact_y, grow_diff=(p['x'] - rel_x) * direction > 4 * r)
+            rb = max(r, float(np.sqrt(p.get('area', exp) / np.pi)))
+            out = erase(out, plate, p, rb, model, contact_y, grow_diff=(p['x'] - rel_x) * direction > 4 * r)
         x, y = traj(t - t_rel)
         x2, y2 = traj(t - t_rel + 1e-3)
         vx, vy = float((x2 - x) / 1e-3), float((y2 - y) / 1e-3)
@@ -430,7 +477,7 @@ def main():
         say(f'measuring clip {i + 1} of {len(req["clips"])}')
         info, d = analyse(clip, req)
         results.append(info)
-        if d and (best is None or info['retimed_rms_cm'] < best[0]['retimed_rms_cm']):
+        if d and (best is None or info['rank'] < best[0]['rank']):
             best = (info, d)
     if best is None:
         print(json.dumps(dict(error='PAN did not show the ball clearly in any clip', candidates=results)))
