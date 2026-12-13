@@ -407,142 +407,216 @@ function showResultNotes(r) {
   $('takes').innerHTML = `<tr><th>take</th><th>impact</th><th>vs asked</th><th>score</th></tr>${rows}`;
 }
 
-// ---------- PAN player with overlays ----------
+// ---------- PAN player: same look as Throw it / Imagine it ----------
+// On the video, each car gets corner brackets, a trail behind it and a speed arrow. The speed is what the car does
+// in this video (tracked), so the label always matches the motion. The engine's physics sits in the side panel;
+// the graph shows the engine as lines and the video as dots, like Throw it (model line vs tracked dots).
 const vid = $('vid'), ov = $('ov'), octx = ov.getContext('2d');
-function openPlayer(mode) {
-  if (!state.result) return;
+const rates = [1, 0.5, 0.25]; let ri = 0;
+const COL = { car: '#3be8ff', tgt: '#ffd43b', force: '#ff5d6c' };
+function openPlayer() {
+  if (!state.result || !state.tracks) return;
   $('player').hidden = false; $('showVideo').hidden = false;
   pauseSim();
-  setMode(mode || state.mode);
-}
-function closePlayer() { $('player').hidden = true; vid.pause(); }
-function setMode(mode) {
-  state.mode = mode;
-  $('mLocked').classList.toggle('on', mode === 'locked'); $('mRaw').classList.toggle('on', mode === 'raw');
-  $('mLocked').setAttribute('aria-pressed', mode === 'locked'); $('mRaw').setAttribute('aria-pressed', mode === 'raw');
-  const src = mode === 'locked' ? state.result.video : state.result.raw;
-  if (!vid.src.endsWith(src)) { vid.src = src; vid.load(); }
-  vid.loop = true;
+  const r = state.result;
+  if (!vid.src.endsWith(r.video)) { vid.src = r.video; vid.load(); }
+  vid.loop = false; vid.playbackRate = rates[ri]; vid.currentTime = 0;
   vid.play().catch(() => {});
   ov.width = state.tracks.width; ov.height = state.tracks.height;
-  const w = state.result.warp;
-  $('vTag').innerHTML = mode === 'locked' ? `<i>PAN</i> · locked · ×${w.slowMo} slow` : `<i>PAN</i> · raw`;
-  $('vLegend').innerHTML = `<span><b style="background:var(--model)"></b>engine speed</span>${mode === 'raw' ? '<span><b style="background:var(--pan)"></b>PAN measured</span>' : ''}<span><i style="color:#e8edf2"></i>engine position</span>`;
+  $('vTag').innerHTML = `<i>PAN</i> · time-locked · ×${r.warp.slowMo} slow motion`;
+  $('vSave').href = r.video;
+  $('cside').hidden = false; document.querySelector('#app > aside').classList.add('pan-open');
+  fillCrashStats();
 }
-$('mLocked').addEventListener('click', () => setMode('locked'));
-$('mRaw').addEventListener('click', () => setMode('raw'));
+function closePlayer() {
+  $('player').hidden = true; vid.pause();
+  $('cside').hidden = true; document.querySelector('#app > aside').classList.remove('pan-open');
+}
+const togglePlay = () => {
+  if (!vid.paused) return vid.pause();
+  if (vid.ended || (vid.duration && vid.currentTime >= vid.duration - 0.05)) vid.currentTime = 0;
+  vid.play().catch(() => {});
+};
 $('closeVid').addEventListener('click', closePlayer);
 $('showVideo').addEventListener('click', () => openPlayer());
-$('vPlay').addEventListener('click', () => (vid.paused ? vid.play() : vid.pause()));
-vid.addEventListener('play', () => { $('vPlay').textContent = '❚❚ Pause'; });
-vid.addEventListener('pause', () => { $('vPlay').textContent = '▶ Play'; });
-$('vScrub').addEventListener('input', () => { if (vid.duration) vid.currentTime = (+$('vScrub').value / 1000) * vid.duration; });
-for (const b of document.querySelectorAll('.player .bar [data-rate]')) {
-  b.addEventListener('click', () => {
-    vid.playbackRate = +b.dataset.rate;
-    for (const x of document.querySelectorAll('.player .bar [data-rate]')) x.classList.toggle('on', x === b);
-  });
-}
+$('vPlay').addEventListener('click', togglePlay);
+$('vScrub').addEventListener('input', () => { vid.pause(); if (vid.duration) vid.currentTime = (+$('vScrub').value / 1000) * vid.duration; });
+$('vRate').addEventListener('click', () => { ri = (ri + 1) % rates.length; vid.playbackRate = rates[ri]; $('vRate').textContent = `Speed ${rates[ri]}×`; });
 
 const nearest = (arr, j, idx) => { // nearest frame (within 8) that has a box
   for (let d = 0; d <= 8; d++) for (const s of [j - d, j + d]) if (arr[s] && arr[s][idx]) return arr[s][idx];
   return null;
 };
-/** PAN's own speed of an object in the raw clip (real m/s, assuming the planned slow motion). */
-function panSpeed(raw, j, idx, rear) {
-  const a = nearest(raw, Math.max(0, j - 3), idx), b = nearest(raw, Math.min(raw.length - 1, j + 3), idx);
-  if (!a || !b) return null;
-  const pick = (bx) => (rear ? bx[0] : (bx[0] + bx[2]) / 2);
-  const r = state.result, frames = Math.min(raw.length - 1, j + 3) - Math.max(0, j - 3);
-  return ((pick(b) - pick(a)) / frames) * r.fps / r.measured.pxPerM * r.plan.slowMo;
+/** Speed of a car in the locked video at frame j, in real m/s. Car: rear edge (its front crumples). Target: front edge
+ *  (its rear is hidden behind the car at contact), unless the front is cut by the frame edge. */
+function videoSpeed(j, idx) {
+  // least-squares slope of the edge position over ±6 frames: at ×8 slow motion 1 px of jitter is ~8 km/h, so
+  // a two-point difference is far too noisy
+  const tr = state.tracks, list = tr.frames, r = state.result, cut = (bx) => bx[2] >= tr.width - 6;
+  const pts = [];
+  for (let i = Math.max(0, j - 6); i <= Math.min(list.length - 1, j + 6); i++) {
+    const bx = list[i] && list[i][idx]; if (!bx) continue;
+    pts.push([i, bx, cut(bx)]);
+  }
+  if (pts.length < 5) return null;
+  const e = idx === 2 && !pts.some((p) => p[2]) ? 2 : 0;
+  const n = pts.length, mx = pts.reduce((s2, p) => s2 + p[0], 0) / n, my = pts.reduce((s2, p) => s2 + p[1][e], 0) / n;
+  let num = 0, den = 0; for (const p of pts) { num += (p[0] - mx) * (p[1][e] - my); den += (p[0] - mx) ** 2; }
+  const v = (num / (den || 1)) * tr.fps / r.measured.pxPerM * tr.slowMo;
+  return Math.abs(v) < 3 / KMH_PER_MS ? 0 : v;
+}
+const engT = (tv) => { const tr = state.tracks; return state.result.engine.timeline.tImpactS + (tv - tr.impactOutS) / tr.slowMo; };
+/** Engine state at engine time te, plus the contact force from the car's deceleration. */
+function engineAt(te) {
+  const e = state.result.engine, tl = e.timeline, st = stateAt(tl, te), h = 0.006;
+  const dv = (stateAt(tl, te + h).carMs - stateAt(tl, te - h).carMs) / (2 * h);
+  const mc = e.car.massKg, mt = e.target.massKg, movable = e.target.movable;
+  const force = Math.abs(dv) * mc;
+  const pc = mc * st.carMs, pt = movable ? mt * st.tgtMs : 0;
+  const kc = 0.5 * mc * st.carMs ** 2, kt = movable ? 0.5 * mt * st.tgtMs ** 2 : 0;
+  return { ...st, force, g: Math.abs(dv) / 9.81, pc, pt, kc, kt };
+}
+const kN = (n) => (n >= 1000 ? `${(n / 1000).toFixed(0)}` : (n / 1000).toFixed(1));
+function fillCrashStats() {
+  const r = state.result, e = r.engine, w = r.warp, mov = e.target.movable;
+  const u = (x, unit) => `${x}<span class="u">${unit}</span>`;
+  $('xWho').textContent = `${e.car.name} → ${e.target.name}`;
+  $('xIn').innerHTML = u(Math.round(kmh(e.v1Ms)), 'km/h');
+  $('xDt').innerHTML = u(Math.round(e.contactS * 1000), 'ms');
+  $('xCar').innerHTML = u(kmh(e.v1AfterMs).toFixed(0), 'km/h');
+  $('xTgtK').textContent = mov ? 'Target after' : 'Crush depth';
+  $('xTgt').innerHTML = mov ? u(kmh(e.v2AfterMs).toFixed(0), 'km/h') : u(Math.round(e.maxCrushM * 100), 'cm');
+  $('xJ').innerHTML = u(group(e.impulseNs), 'N·s');
+  $('xF').innerHTML = `${u(kN(e.avgForceN), 'kN')} <span class="u">· ${e.avgG.toFixed(1)} g</span>`;
+  $('xP').innerHTML = mov ? u('conserved', '') : u('→ barrier', '');
+  $('xE').innerHTML = u(Math.round(e.energyLostPct), '%');
+  const row = (k, vv, ee) => (vv == null ? '' : `${k} <b>${fmtKmh(vv)}</b> <span style="color:var(--dim)">vs engine ${fmtKmh(ee)}</span><br>`);
+  const close = (vv, ee) => vv != null && Math.abs(vv - ee) <= Math.max(1.5, 0.25 * Math.abs(ee));
+  const okAfter = close(w.locked.carAfterMs, e.v1AfterMs) && (!mov || close(w.locked.targetAfterMs, e.v2AfterMs));
+  $('xCheck').innerHTML = `<span style="color:var(--dim)">In the video:</span><br>`
+    + row('approach', w.locked.approachMs, e.v1Ms) + row('car after', w.locked.carAfterMs, e.v1AfterMs) + (mov ? row('target after', w.locked.targetAfterMs, e.v2AfterMs) : '')
+    + (okAfter ? '<span style="color:var(--ball)">PAN matches the physics after impact too</span>'
+      : '<span style="color:var(--pan)">Approach is locked; after impact PAN drifts from the physics</span>');
+}
+function drawCrashGraph(teNow, list) {
+  const r = state.result, e = r.engine, tr = state.tracks, mov = e.target.movable;
+  const vd = vid.duration || (list.length / tr.fps);
+  const t0 = engT(0), t1 = engT(vd), W = 300, H = 120, pl = 6, pr = 6, pt = 12, pb = 14, N = 90;
+  const rows = []; for (let i = 0; i <= N; i++) rows.push(engineAt(t0 + (t1 - t0) * i / N));
+  const dots = [];
+  for (let j = 0; j < list.length; j += 2) {
+    const te = engT(j / tr.fps), c = videoSpeed(j, 1), g = mov ? videoSpeed(j, 2) : null;
+    if (c != null) dots.push([te, kmh(c), COL.car]); if (g != null) dots.push([te, kmh(g), COL.tgt]);
+  }
+  const vmax = Math.max(10, ...rows.map((x) => kmh(Math.max(x.carMs, x.tgtMs))), ...dots.map((d) => d[1])) * 1.1;
+  const fmax = Math.max(1, ...rows.map((x) => x.force));
+  const X = (te) => pl + (W - pl - pr) * (te - t0) / (t1 - t0), Y = (v) => pt + (H - pt - pb) * (1 - v / vmax);
+  const YF = (f) => H - pb - (H - pt - pb) * 0.85 * f / fmax;
+  const line = (f) => rows.map((x, i) => `${i ? 'L' : 'M'}${X(t0 + (t1 - t0) * i / N).toFixed(1)},${f(x).toFixed(1)}`).join('');
+  const fArea = `${line((x) => YF(x.force))}L${X(t1)},${H - pb}L${X(t0)},${H - pb}Z`;
+  const ti = e.timeline.tImpactS, cur = engineAt(teNow), fs = (x) => x.toFixed(1);
+  $('xG').innerHTML = `
+    <path d="${fArea}" fill="rgba(255,93,108,.22)" stroke="${COL.force}" stroke-width="1" vector-effect="non-scaling-stroke"/>
+    <line x1="${X(ti)}" x2="${X(ti)}" y1="${pt}" y2="${H - pb}" stroke="#2a323c" stroke-dasharray="3 3"/>
+    <text x="${X(ti) + 3}" y="${H - 3}" fill="#7d8a98" font-size="9" font-family="ui-monospace,monospace">impact</text>
+    <path d="${line((x) => Y(kmh(x.carMs)))}" fill="none" stroke="${COL.car}" stroke-width="2" vector-effect="non-scaling-stroke"/>
+    ${mov ? `<path d="${line((x) => Y(kmh(x.tgtMs)))}" fill="none" stroke="${COL.tgt}" stroke-width="2" vector-effect="non-scaling-stroke"/>` : ''}
+    ${dots.map((d) => `<circle cx="${fs(X(d[0]))}" cy="${fs(Y(d[1]))}" r="1.8" fill="${d[2]}" opacity=".75"/>`).join('')}
+    <line x1="${X(teNow)}" x2="${X(teNow)}" y1="${pt}" y2="${H - pb}" stroke="#fff" stroke-width="1" opacity=".55" vector-effect="non-scaling-stroke"/>
+    <text x="${pl + 2}" y="${pt - 2}" fill="${COL.car}" font-size="9" font-family="ui-monospace,monospace">car ${kmh(cur.carMs).toFixed(0)}</text>
+    ${mov ? `<text x="${pl + 52}" y="${pt - 2}" fill="${COL.tgt}" font-size="9" font-family="ui-monospace,monospace">target ${kmh(cur.tgtMs).toFixed(0)}</text>` : ''}
+    <text x="${pl + 122}" y="${pt - 2}" fill="${COL.force}" font-size="9" font-family="ui-monospace,monospace">force ${kN(cur.force)} kN</text>
+`;
 }
 
 function drawOverlay() {
   requestAnimationFrame(drawOverlay);
   if ($('player').hidden || !state.result || !state.tracks) return;
-  // keep the canvas exactly over the video picture
   if (vid.clientWidth && (ov.style.width !== `${vid.clientWidth}px` || ov.style.height !== `${vid.clientHeight}px`)) {
     ov.style.width = `${vid.clientWidth}px`; ov.style.height = `${vid.clientHeight}px`;
   }
-  const r = state.result, tr = state.tracks, e = r.engine, tl = e.timeline, ctx = octx;
-  const locked = state.mode === 'locked';
-  const list = locked ? tr.frames : tr.raw;
-  const tv = vid.currentTime || 0, fps = tr.fps;
+  const r = state.result, tr = state.tracks, e = r.engine, ctx = octx, mov = e.target.movable;
+  const list = tr.frames, tv = vid.currentTime || 0, fps = tr.fps;
   const j = clamp(Math.floor(tv * fps + 1e-3), 0, list.length - 1);
-  const impactV = locked ? tr.impactOutS : tr.impactRawS;
-  const k = locked ? tr.slowMo : r.plan.slowMo;
-  const te = tl.tImpactS + (tv - impactV) / k; // engine time shown by this video frame
-  const st = stateAt(tl, te);
-  const ppm = r.measured.pxPerM;
+  const te = engT(tv), now = engineAt(te);
   ctx.clearRect(0, 0, ov.width, ov.height);
 
-  const carBox = nearest(list, j, 1), tgtBox = nearest(list, j, 2);
-  // engine ghosts, anchored where the car's front was at the impact frame
-  const jImp = clamp(Math.round(impactV * fps), 0, list.length - 1);
-  const carAtImp = nearest(list, jImp, 1);
-  if (carAtImp) {
-    const X0 = carAtImp[2], y0 = carAtImp[1], y1 = carAtImp[3];
-    const xm = (m) => X0 + m * ppm;
-    ctx.save(); ctx.setLineDash([10, 7]); ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(232,237,242,.75)';
-    const crush = Math.max(0, st.carFrontM - st.tgtRearM);
-    ctx.strokeRect(xm(st.carFrontM - e.car.lengthM), y0, (e.car.lengthM - crush) * ppm, y1 - y0);
-    if (e.target.movable) {
-      const tb0 = nearest(list, jImp, 2);
-      const ty0 = tb0 ? tb0[1] : y0, ty1 = tb0 ? tb0[3] : y1;
-      ctx.strokeStyle = 'rgba(232,237,242,.5)';
-      ctx.strokeRect(xm(st.tgtRearM), ty0, e.target.lengthM * ppm, ty1 - ty0);
+  const lbl = (text, x, y, color, align = 'left') => {
+    ctx.font = '700 22px ui-monospace, SF Mono, Menlo, monospace';
+    const w = ctx.measureText(text).width, x0 = align === 'right' ? x - w : x;
+    ctx.fillStyle = 'rgba(7,9,12,.75)'; ctx.fillRect(x0 - 6, y - 21, w + 12, 28);
+    ctx.fillStyle = color; ctx.textAlign = 'left'; ctx.fillText(text, x0, y);
+  };
+  const brackets = (b, color) => { // corner marks hugging the car (like the ring around the ball)
+    const [x0, y0, x1, y1] = b, L = Math.min(26, (x1 - x0) / 4, (y1 - y0) / 2);
+    ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 3.5; ctx.lineCap = 'round'; ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 4;
+    ctx.beginPath();
+    for (const [x, y, dx, dy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) { ctx.moveTo(x + dx * L, y); ctx.lineTo(x, y); ctx.lineTo(x, y + dy * L); }
+    ctx.stroke(); ctx.restore();
+  };
+  const trail = (idx, color) => { // dashed line on the floor behind the car, from where it started to where it is now
+    const pts = [];
+    for (let i = 0; i <= j; i++) { const b = list[i] && list[i][idx]; if (b) pts.push([(b[0] + b[2]) / 2, b[3] + 10]); }
+    if (pts.length < 2 || Math.abs(pts[pts.length - 1][0] - pts[0][0]) < 6) return;
+    ctx.save(); ctx.setLineDash([12, 9]); ctx.lineWidth = 3.5; ctx.strokeStyle = color; ctx.globalAlpha = 0.9;
+    ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); ctx.restore();
+  };
+  const speedArrow = (b, v, color) => { // from the car's nose, length = its speed in this video
+    const y = b[1] - 24, x = (b[0] + b[2]) / 2, L = clamp(kmh(v) * 3.2, -300, 300);
+    ctx.save(); ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 4;
+    if (Math.abs(L) > 14) {
+      const d = Math.sign(L);
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + L - d * 14, y); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x + L, y); ctx.lineTo(x + L - d * 18, y - 10); ctx.lineTo(x + L - d * 18, y + 10); ctx.closePath(); ctx.fill();
     }
     ctx.restore();
-  }
-  // velocity arrows anchored on the tracked boxes: engine speed always, PAN's measured speed in raw mode
-  const scale = 4.2; // px per km/h
-  const drawArrow = (x, y, v, color, label, dashed) => {
-    ctx.save();
-    const L = clamp(kmh(v) * scale, -340, 340), dir = Math.sign(L) || 1, A = Math.abs(L);
-    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 6; ctx.lineCap = 'round';
-    ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 6;
-    if (dashed) ctx.setLineDash([12, 9]);
-    if (A > 10) {
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + dir * (A - 16), y); ctx.stroke(); ctx.setLineDash([]);
-      ctx.beginPath(); ctx.moveTo(x + dir * A, y); ctx.lineTo(x + dir * (A - 20), y - 11); ctx.lineTo(x + dir * (A - 20), y + 11); ctx.closePath(); ctx.fill();
-    } else { ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill(); }
-    ctx.font = '700 24px ui-monospace, Menlo, monospace'; ctx.textAlign = dir > 0 ? 'left' : 'right'; ctx.textBaseline = 'bottom';
-    ctx.fillStyle = '#fff'; ctx.fillText(label, x, y - 12);
-    ctx.restore();
+    lbl(`${fmtKmh(v)}`, x, y - 16, '#fff');
   };
-  if (carBox) {
-    const cx = (carBox[0] + carBox[2]) / 2, cy = carBox[1] - 30;
-    drawArrow(cx - 40, cy, st.carMs, '#3be8ff', `${fmtKmh(st.carMs)}`);
-    if (!locked) { const v = panSpeed(tr.raw, j, 1, true); if (v != null) drawArrow(cx - 40, cy - 56, v, '#ff9f43', `PAN ${fmtKmh(v)}`, true); }
-  }
-  if (e.target.movable && tgtBox) {
-    const tx = (tgtBox[0] + tgtBox[2]) / 2, ty = tgtBox[1] - 30;
-    drawArrow(tx - 40, ty, st.tgtMs, '#3be8ff', `${fmtKmh(st.tgtMs)}`);
-    if (!locked) { const v = panSpeed(tr.raw, j, 2, false); if (v != null) drawArrow(tx - 40, ty - 56, v, '#ff9f43', `PAN ${fmtKmh(v)}`, true); }
-  }
-  // impact flash at the contact point
-  const since = tv - impactV;
-  if (since >= -0.02 && since < 0.5 && carAtImp) {
-    const a = clamp(1 - since / 0.5, 0, 1);
-    const fx = carAtImp[2], fy = (carAtImp[1] + carAtImp[3]) / 2, rr = 40 + 160 * (1 - a);
+  const carBox = nearest(list, j, 1), tgtBox = nearest(list, j, 2);
+  trail(1, COL.car); if (mov) trail(2, COL.tgt);
+  if (carBox) { brackets(carBox, '#fff'); const v = videoSpeed(j, 1); if (v != null) speedArrow(carBox, v, COL.car); }
+  const hit = tv >= tr.impactOutS - 0.05; // the target is parked until the hit: no arrow for PAN's wobble before it
+  if (tgtBox) { brackets(tgtBox, mov ? 'rgba(255,255,255,.85)' : 'rgba(255,255,255,.5)'); if (mov && hit) { const v = videoSpeed(j, 2); if (v != null) speedArrow(tgtBox, v, COL.tgt); } }
+  // impact flash + force at the contact point while they touch
+  const jImp = clamp(Math.round(tr.impactOutS * fps), 0, list.length - 1), carAtImp = nearest(list, jImp, 1);
+  const since = tv - tr.impactOutS;
+  if (since >= -0.02 && since < 0.6 && carAtImp) {
+    const a = clamp(1 - since / 0.6, 0, 1), fx = carAtImp[2], fy = (carAtImp[1] + carAtImp[3]) / 2, rr = 40 + 160 * (1 - a);
     const g = ctx.createRadialGradient(fx, fy, 0, fx, fy, rr);
-    g.addColorStop(0, `rgba(255,245,215,${0.9 * a})`); g.addColorStop(0.35, `rgba(255,159,67,${0.55 * a})`); g.addColorStop(1, 'rgba(255,159,67,0)');
+    g.addColorStop(0, `rgba(255,245,215,${0.85 * a})`); g.addColorStop(0.35, `rgba(255,93,108,${0.5 * a})`); g.addColorStop(1, 'rgba(255,93,108,0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(fx, fy, rr, 0, Math.PI * 2); ctx.fill();
-    ctx.font = '800 30px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = `rgba(255,255,255,${a})`;
-    ctx.fillText(`IMPACT · ${e.avgG.toFixed(1)} g`, fx, carAtImp[3] + 52);
+    lbl(`impact · ${kN(e.peakForceN)} kN peak · ${e.peakG.toFixed(1)} g`, fx - 170, carAtImp[3] + 56, COL.force);
   }
-  momentumPanel(ctx, 16, 110, 430, e, te, 1.6);
 
-  // HUD and verdict
-  $('hud').innerHTML = `<span>crash time</span><span>${te.toFixed(3)} s</span><span>car</span><span>${fmtKmh(st.carMs)}</span>`
-    + (e.target.movable ? `<span>target</span><span>${fmtKmh(st.tgtMs)}</span>` : '')
-    + `<span>slow motion</span><span>×${k}</span>` + (locked ? `<span>retime</span><span>×${tr.a.toFixed(2)} / ×${tr.b.toFixed(2)}</span>` : '');
-  const w = r.warp;
-  $('verdict').innerHTML = locked
-    ? `<b>Locked</b> · in ${fmtKmh(w.locked.approachMs)} (engine ${fmtKmh(w.engine.approachMs)}) · out ${w.locked.carAfterMs == null ? '–' : fmtKmh(w.locked.carAfterMs)} (engine ${fmtKmh(w.engine.carAfterMs)})`
-    : `<b style="color:var(--pan)">Raw</b> · PAN (orange) vs engine (blue)`;
-  $('vTime').textContent = `${tv.toFixed(2)} s`;
+  // side panel: live tiles, bars, graph
+  const pTot = Math.max(1, e.before.totalMomentumNs), kTot = Math.max(1, e.before.totalKeJ);
+  $('lT').textContent = `${te - e.timeline.tImpactS >= 0 ? '+' : ''}${((te - e.timeline.tImpactS) * 1000).toFixed(0)} ms`;
+  const vc = videoSpeed(j, 1), vt = mov ? (hit ? videoSpeed(j, 2) : 0) : null;
+  $('lCar').innerHTML = `${kmh(now.carMs).toFixed(0)} km/h`;
+  $('lTgt').innerHTML = mov ? `${kmh(now.tgtMs).toFixed(0)} km/h` : '–';
+  $('lF').textContent = `${kN(now.force)} kN`;
+  $('lG').textContent = `${now.g.toFixed(1)} g`;
+  $('lE').textContent = `${Math.round((now.kc + now.kt) / 1000)} kJ`;
+  const pct = (x, tot) => `${clamp(100 * x / tot, 0, 100).toFixed(1)}%`;
+  $('bPc').style.width = pct(Math.max(0, now.pc), pTot); $('bPt').style.width = pct(Math.max(0, now.pt), pTot);
+  $('bEc').style.width = pct(now.kc, kTot); $('bEt').style.width = pct(now.kt, kTot);
+  $('bEl').style.width = pct(Math.max(0, kTot - now.kc - now.kt), kTot);
+  const during = te >= e.timeline.tImpactS && te <= e.timeline.contactEndS;
+  $('xNote').innerHTML = (te < e.timeline.tImpactS
+    ? `All the momentum is in the car. Energy: ${Math.round(e.before.totalKeJ / 1000)} kJ of motion.`
+    : during ? `<b>Contact.</b> ${kN(now.force)} kN pushes the cars apart for ${Math.round(e.contactS * 1000)} ms: that push is the impulse, ${group(e.impulseNs)} N·s.`
+      : mov ? `Momentum is shared but the total stays the same (bar length). ${Math.round(e.energyLostPct)}% of the energy went into crumpling metal (red stripes).`
+        : `The barrier stops the car: ${Math.round(e.energyLostPct)}% of its energy crushed the front.`)
+    + ` <span style="color:var(--faint)">Video now: car ${vc == null ? '–' : fmtKmh(vc)}${mov ? `, target ${vt == null ? '–' : fmtKmh(vt)}` : ''}.</span>`;
+  drawCrashGraph(te, list);
+  $('vPlay').textContent = vid.paused ? (vid.ended ? '↺ Replay' : '▶ Play') : '❚❚ Pause';
   if (vid.duration && document.activeElement !== $('vScrub')) $('vScrub').value = Math.round((tv / vid.duration) * 1000);
+}
+{ // drag the graph to scrub
+  const g = $('xG');
+  const at = (ev) => { const r = g.getBoundingClientRect(); if (!vid.duration) return; vid.pause(); vid.currentTime = clamp((ev.clientX - r.left - r.width * 6 / 300) / (r.width * 288 / 300), 0, 1) * vid.duration; };
+  g.addEventListener('pointerdown', (ev) => { g.setPointerCapture(ev.pointerId); at(ev); });
+  g.addEventListener('pointermove', (ev) => { if (ev.buttons) at(ev); });
 }
 
 // ---------- keyboard ----------
@@ -550,9 +624,8 @@ document.addEventListener('keydown', (e) => {
   const tag = e.target.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey || e.altKey) return;
   const playerOn = !$('player').hidden;
-  if (e.key === ' ' && tag !== 'BUTTON') { e.preventDefault(); if (playerOn) $('vPlay').click(); else $('sPlay').click(); }
+  if (e.key === ' ' && tag !== 'BUTTON') { e.preventDefault(); if (playerOn) togglePlay(); else $('sPlay').click(); }
   else if (e.key === 'r' || e.key === 'R') { if (!playerOn) playSim(true); }
-  else if ((e.key === 't' || e.key === 'T') && playerOn) setMode(state.mode === 'locked' ? 'raw' : 'locked');
   else if (e.key === 'Escape' && playerOn) closePlayer();
   else if ((e.key === 'v' || e.key === 'V') && state.result && !playerOn) openPlayer();
 });

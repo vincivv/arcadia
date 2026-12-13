@@ -21,6 +21,11 @@
   .simBar .sep { width: 1px; height: 20px; background: var(--line); }
   #showVideo { background: var(--pan) !important; color: #1a0f02 !important; border: 0 !important; font-weight: 700; }
   #showVideo[hidden] { display: none; }
+  .xbars { display: grid; gap: 6px; margin-top: 10px; }
+  .xbar { display: grid; grid-template-columns: 70px 1fr; align-items: center; gap: 8px; font-size: 11px; color: var(--dim); }
+  .xbar > div { display: flex; height: 12px; border-radius: 4px; overflow: hidden; background: var(--raised); border: 1px solid var(--line); }
+  .xbar i { display: block; height: 100%; transition: width .08s linear; }
+  .xbar i.lost { background: repeating-linear-gradient(45deg, rgba(255,93,108,.55) 0 4px, rgba(255,93,108,.2) 4px 8px); }
   .player .legend { position: absolute; top: 50px; left: 12px; white-space: nowrap; padding: 5px 10px; border-radius: var(--r); font-size: 11px; color: var(--dim); display: flex; gap: 12px; }
   .player .legend i { display: inline-block; width: 18px; height: 0; border-top: 2px dashed currentColor; vertical-align: middle; margin-right: 5px; }
   .player .legend b { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 5px; border-radius: 2px; }
@@ -105,29 +110,53 @@
         <video id="vid" playsinline muted preload="auto"></video>
         <canvas class="overlay" id="ov"></canvas>
         <div class="tag" id="vTag"><i>PAN</i> · time-locked</div>
-        <div class="legend" id="vLegend"></div>
-        <button class="close" id="closeVid" title="Back to the engine diagram (Esc)">✕ Close</button>
-        <div class="hud" id="hud"></div>
-        <div class="verdict" id="verdict"></div>
-      </div>
-      <div class="bar">
-        <button id="vPlay" title="Play / pause (Space)">❚❚ Pause</button>
-        <input type="range" id="vScrub" min="0" max="1000" value="0" aria-label="Video time">
-        <span class="mono" id="vTime">0.00 s</span>
-        <span class="sep"></span>
-        <div class="grp" role="group" aria-label="Which video">
-          <button id="mLocked" class="on" title="PAN's video retimed so the car moves at the engine's speeds (T)">Time-locked</button>
-          <button id="mRaw" title="PAN's video exactly as generated (T)">PAN raw</button>
-        </div>
-        <span class="sep"></span>
-        <div class="grp" role="group" aria-label="Playback speed">
-          <button data-rate="1" class="on">1×</button><button data-rate="0.5">½×</button><button data-rate="0.25">¼×</button>
-        </div>
+        <button class="close" id="closeVid" title="Back to the engine diagram (Esc)">✕ Back</button>
       </div>
     </div>
   </main>
 
   <aside>
+    <div class="pside" id="cside" hidden>
+      <section class="sec">
+        <h3>This crash <span class="aux" id="xWho"></span></h3>
+        <div class="tiles stats">
+          <div><div class="k">Impact speed</div><div class="v mono" id="xIn">–</div></div>
+          <div><div class="k">Contact time</div><div class="v mono" id="xDt">–</div></div>
+          <div><div class="k">Car after</div><div class="v mono" id="xCar">–</div></div>
+          <div><div class="k" id="xTgtK">Target after</div><div class="v mono" id="xTgt">–</div></div>
+          <div><div class="k">Impulse</div><div class="v mono" id="xJ">–</div></div>
+          <div><div class="k">Avg force</div><div class="v mono" id="xF">–</div></div>
+          <div><div class="k">Momentum</div><div class="v mono" id="xP">–</div></div>
+          <div><div class="k">Energy lost</div><div class="v mono" id="xE">–</div></div>
+          <div class="wide"><div class="k">Video check</div><div class="v mono" id="xCheck" style="font-size:13px">–</div></div>
+        </div>
+      </section>
+      <section class="sec">
+        <h3>Replay <span class="aux">lines engine · dots video</span></h3>
+        <div class="exHead">
+          <button id="vPlay">▶ Play</button>
+          <input type="range" id="vScrub" min="0" max="1000" value="0" aria-label="Video time">
+        </div>
+        <div class="tiles exGrid mono">
+          <div><div class="k">Crash time</div><div class="v" id="lT">–</div></div>
+          <div><div class="k">→ car</div><div class="v" id="lCar" style="color:var(--model)">–</div></div>
+          <div><div class="k">→ target</div><div class="v" id="lTgt" style="color:var(--guess)">–</div></div>
+          <div><div class="k">Force</div><div class="v" id="lF" style="color:var(--bad)">–</div></div>
+          <div><div class="k">g-load</div><div class="v" id="lG" style="color:var(--bad)">–</div></div>
+          <div><div class="k">Energy</div><div class="v" id="lE">–</div></div>
+        </div>
+        <div class="xbars">
+          <div class="xbar"><span>Momentum</span><div><i id="bPc" style="background:var(--model)"></i><i id="bPt" style="background:var(--guess)"></i></div></div>
+          <div class="xbar"><span>Energy</span><div><i id="bEc" style="background:var(--model)"></i><i id="bEt" style="background:var(--guess)"></i><i id="bEl" class="lost"></i></div></div>
+        </div>
+        <svg class="exG" id="xG" viewBox="0 0 300 120" preserveAspectRatio="none"></svg>
+        <div class="note" id="xNote"></div>
+        <div class="pbtns">
+          <button id="vRate" title="Playback speed">Speed 1×</button>
+          <a id="vSave" download="panacadabra-crash.mp4"><button>Save video</button></a>
+        </div>
+      </section>
+    </div>
     <section class="sec">
       <h3><span class="n">1</span> Set up</h3>
       <div class="chips two" id="cars" role="group" aria-label="Car"></div>
