@@ -476,17 +476,24 @@ const nearest = (arr, j, idx) => { // nearest frame (within 8) that has a box
 function videoSpeed(j, idx) {
   // least-squares slope of the edge position over ±6 frames: at ×8 slow motion 1 px of jitter is ~8 km/h, so
   // a two-point difference is far too noisy
+  // The fit never spans the impact (that would blend 'before' and 'after' into a speed neither car had), a parked
+  // target reads 0 until it is hit, and a car that is pushed (or pushes a car that can move) never reads backwards:
+  // in a rear-end hit nothing can roll back, so a negative reading is the crumple fooling the tracker.
   const tr = state.tracks, list = tr.frames, r = state.result, cut = (bx) => bx[2] >= tr.width - 6;
+  const mov = r.engine.target.movable, jImp = Math.round(tr.impactOutS * tr.fps);
+  if (idx === 2 && mov && j < jImp) return 0;
+  const lo = j < jImp ? Math.max(0, j - 6) : Math.max(jImp, j - 6), hi = j < jImp ? Math.min(jImp - 1, j + 6) : Math.min(list.length - 1, j + 6);
   const pts = [];
-  for (let i = Math.max(0, j - 6); i <= Math.min(list.length - 1, j + 6); i++) {
+  for (let i = lo; i <= hi; i++) {
     const bx = list[i] && list[i][idx]; if (!bx) continue;
     pts.push([i, bx, cut(bx)]);
   }
-  if (pts.length < 5) return null;
+  if (pts.length < 4) return null;
   const e = idx === 2 && !pts.some((p) => p[2]) ? 2 : 0;
   const n = pts.length, mx = pts.reduce((s2, p) => s2 + p[0], 0) / n, my = pts.reduce((s2, p) => s2 + p[1][e], 0) / n;
   let num = 0, den = 0; for (const p of pts) { num += (p[0] - mx) * (p[1][e] - my); den += (p[0] - mx) ** 2; }
-  const v = (num / (den || 1)) * tr.fps / r.measured.pxPerM * tr.slowMo;
+  let v = (num / (den || 1)) * tr.fps / r.measured.pxPerM * tr.slowMo;
+  if (mov) v = Math.max(0, v);
   return Math.abs(v) < 3 / KMH_PER_MS ? 0 : v;
 }
 const engT = (tv) => { const tr = state.tracks; return state.result.engine.timeline.tImpactS + (tv - tr.impactOutS) / tr.slowMo; };
@@ -547,9 +554,9 @@ function drawCrashGraph(teNow, list) {
     ${mov ? `<path d="${line((x) => Y(kmh(x.tgtMs)))}" fill="none" stroke="${COL.tgt}" stroke-width="2" vector-effect="non-scaling-stroke"/>` : ''}
     ${dots.map((d) => `<circle cx="${fs(X(d[0]))}" cy="${fs(Y(d[1]))}" r="1.8" fill="${d[2]}" opacity=".75"/>`).join('')}
     <line x1="${X(teNow)}" x2="${X(teNow)}" y1="${pt}" y2="${H - pb}" stroke="#fff" stroke-width="1" opacity=".55" vector-effect="non-scaling-stroke"/>
-    <text x="${pl + 2}" y="${pt - 2}" fill="${COL.car}" font-size="9" font-family="ui-monospace,monospace">car ${kmh(cur.carMs).toFixed(0)}</text>
-    ${mov ? `<text x="${pl + 52}" y="${pt - 2}" fill="${COL.tgt}" font-size="9" font-family="ui-monospace,monospace">target ${kmh(cur.tgtMs).toFixed(0)}</text>` : ''}
-    <text x="${pl + 122}" y="${pt - 2}" fill="${COL.force}" font-size="9" font-family="ui-monospace,monospace">force ${kN(cur.force)} kN</text>
+    <text x="${pl + 2}" y="${pt - 2}" fill="${COL.car}" font-size="9" font-family="ui-monospace,monospace">engine: car ${kmh(cur.carMs).toFixed(0)}</text>
+    ${mov ? `<text x="${pl + 82}" y="${pt - 2}" fill="${COL.tgt}" font-size="9" font-family="ui-monospace,monospace">target ${kmh(cur.tgtMs).toFixed(0)}</text>` : ''}
+    <text x="${pl + 152}" y="${pt - 2}" fill="${COL.force}" font-size="9" font-family="ui-monospace,monospace">force ${kN(cur.force)} kN</text>
 `;
 }
 
@@ -599,7 +606,7 @@ function drawOverlay() {
   const carBox = nearest(list, j, 1), tgtBox = nearest(list, j, 2);
   trail(1, COL.car); if (mov) trail(2, COL.tgt);
   if (carBox) { brackets(carBox, '#fff'); const v = videoSpeed(j, 1); if (v != null) speedArrow(carBox, v, COL.car); }
-  const hit = tv >= tr.impactOutS - 0.05; // the target is parked until the hit: no arrow for PAN's wobble before it
+  const hit = j >= Math.round(tr.impactOutS * fps); // the target is parked until the hit: no arrow before it
   if (tgtBox) { brackets(tgtBox, mov ? 'rgba(255,255,255,.85)' : 'rgba(255,255,255,.5)'); if (mov && hit) { const v = videoSpeed(j, 2); if (v != null) speedArrow(tgtBox, v, COL.tgt); } }
   // impact flash + force at the contact point while they touch
   const jImp = clamp(Math.round(tr.impactOutS * fps), 0, list.length - 1), carAtImp = nearest(list, jImp, 1);
@@ -616,8 +623,9 @@ function drawOverlay() {
   const pTot = Math.max(1, e.before.totalMomentumNs), kTot = Math.max(1, e.before.totalKeJ);
   $('lT').textContent = `${te - e.timeline.tImpactS >= 0 ? '+' : ''}${((te - e.timeline.tImpactS) * 1000).toFixed(0)} ms`;
   const vc = videoSpeed(j, 1), vt = mov ? (hit ? videoSpeed(j, 2) : 0) : null;
-  $('lCar').innerHTML = `${kmh(now.carMs).toFixed(0)} km/h`;
-  $('lTgt').innerHTML = mov ? `${kmh(now.tgtMs).toFixed(0)} km/h` : '–';
+  // the same speeds as the labels on the video (what the cars do in it), the engine's underneath
+  $('lCar').innerHTML = `${vc == null ? '–' : fmtKmh(vc)}<div class="e">engine ${fmtKmh(now.carMs)}</div>`;
+  $('lTgt').innerHTML = mov ? `${vt == null ? '–' : fmtKmh(vt)}<div class="e">engine ${fmtKmh(now.tgtMs)}</div>` : '–';
   $('lF').textContent = `${kN(now.force)} kN`;
   $('lG').textContent = `${now.g.toFixed(1)} g`;
   $('lE').textContent = `${Math.round((now.kc + now.kt) / 1000)} kJ`;
@@ -631,7 +639,7 @@ function drawOverlay() {
     : during ? `<b>Contact.</b> ${kN(now.force)} kN pushes the cars apart for ${Math.round(e.contactS * 1000)} ms: that push is the impulse, ${group(e.impulseNs)} N·s.`
       : mov ? `Momentum is shared but the total stays the same (bar length). ${Math.round(e.energyLostPct)}% of the energy went into crumpling metal (red stripes).`
         : `The barrier stops the car: ${Math.round(e.energyLostPct)}% of its energy crushed the front.`)
-    + ` <span style="color:var(--faint)">Video now: car ${vc == null ? '–' : fmtKmh(vc)}${mov ? `, target ${vt == null ? '–' : fmtKmh(vt)}` : ''}.</span>`;
+;
   drawCrashGraph(te, list);
   $('vPlay').textContent = vid.paused ? (vid.ended ? '↺ Replay' : '▶ Play') : '❚❚ Pause';
   if (vid.duration && document.activeElement !== $('vScrub')) $('vScrub').value = Math.round((tv / vid.duration) * 1000);
