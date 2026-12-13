@@ -38,28 +38,27 @@ function update() {
   $('speedV').textContent = `${S.speed.toFixed(1)} m/s`;
   $('angleV').textContent = `${S.angle}°`;
   const W = WORLDS[S.world], n = numbers(W.g), e = numbers(9.81);
-  const cell = (k, v, ev) => `<div><div class="k">${k}</div><div class="v mono">${v}</div><div class="e mono">Earth ${ev}</div></div>`;
-  $('nums').innerHTML = cell('In the air', `${n.flightS.toFixed(2)} s`, `${e.flightS.toFixed(2)} s`)
+  const cell = (k, v, ev) => `<div><div class="k">${k}</div><div class="v mono">${v}</div>${S.world === 'earth' ? '' : `<div class="e mono">Earth ${ev}</div>`}</div>`;
+  $('nums').innerHTML = cell('Air time', `${n.flightS.toFixed(2)} s`, `${e.flightS.toFixed(2)} s`)
     + cell('Distance', `${n.rangeM.toFixed(2)} m`, `${e.rangeM.toFixed(2)} m`)
     + cell('Top', `${n.peakM.toFixed(2)} m`, `${e.peakM.toFixed(2)} m`);
   const ratio = 9.81 / W.g;
-  $('explain').innerHTML = S.world === 'earth'
-    ? `Gravity pulls down at <b>9.81 m/s²</b>. The horizontal speed never changes; gravity only bends the path down.`
-    : `${W.name} pulls ${ratio > 1 ? `<b>${ratio.toFixed(1)}× weaker</b>` : `<b>${(1 / ratio).toFixed(1)}× stronger</b>`} than Earth (${W.g} m/s²). The ball leaves your hand exactly the same way, so it rises ${ratio > 1 ? 'higher' : 'less'} and stays up ${ratio > 1 ? 'longer' : 'shorter'}: ${n.flightS.toFixed(2)} s instead of ${e.flightS.toFixed(2)} s.`
-    + (OBJECTS[S.object].massKg >= 3 ? ` A ${OBJECTS[S.object].massKg} kg bowling ball follows the same path as a tennis ball: mass does not change how things fall.` : '');
+  $('explain').innerHTML = (S.world === 'earth'
+    ? `Gravity pulls down at <b>9.81 m/s²</b>; sideways speed never changes.`
+    : `${W.name} gravity is <b>${ratio > 1 ? `${ratio.toFixed(1)}× weaker` : `${(1 / ratio).toFixed(1)}× stronger`}</b> than Earth's (${W.g} m/s²), so the same throw stays up ${n.flightS.toFixed(2)} s instead of ${e.flightS.toFixed(2)} s.`)
+    + (OBJECTS[S.object].massKg >= 3 ? ' Mass doesn\'t change the arc.' : '');
   const fit = planShot(OBJECTS[S.object], { speed: S.speed, angleDeg: S.angle, g: W.g });
   fitBest = fit.fits ? null : fit.best;
   $('fitNote').hidden = fit.fits;
-  if (!fit.fits) $('fitMsg').innerHTML = `Too big to film, even with the camera far back: the ball ${fit.tooHigh ? 'flies above the top of the frame' : 'lands outside the frame'}. The physics is right; the camera can't see it. <b>${fitBest.toFixed(1)} m/s</b> or less fits.`;
+  if (!fit.fits) $('fitMsg').innerHTML = `Too big to film: the ball ${fit.tooHigh ? 'flies out the top' : 'lands out of frame'}. Max <b>${fitBest.toFixed(1)} m/s</b>.`;
   const far = fit.fits && fit.shot.id !== 'close';
   $('shotNote').hidden = !far;
-  if (far) $('shotNote').innerHTML = `<b>Camera ${fit.shot.name}</b> so the whole throw fits: the person will be ${fit.shot.person}.`
-    + (fit.shot.id === 'far' && S.object === 'tennis' ? ' A tennis ball is a small dot from that far; a basketball is easier to see.' : '');
+  if (far) $('shotNote').innerHTML = `Camera ${fit.shot.name} · person ≈ ${fit.shot.person.replace(/^(about|roughly) /, '')}`
+    + (fit.shot.id === 'far' && S.object === 'tennis' ? ' · a tennis ball is a dot this far' : '');
   $('go').disabled = busy || !fit.fits;
-  $('go').textContent = busy ? 'Generating with PAN…' : fit.fits ? `▶ Generate with PAN · ${WORLDS[S.world].name}` : 'Too big to film: lower the speed';
+  $('go').textContent = busy ? 'Generating…' : fit.fits ? 'Generate with PAN' : 'Too big to film';
   $('chain').disabled = !fit.fits;
   $('chain').hidden = !last || busy;
-  $('chainNote').hidden = !last || busy;
   $('again').hidden = !last || busy;
   t0 = performance.now();
 }

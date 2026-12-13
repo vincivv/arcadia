@@ -55,36 +55,36 @@ function lockPrediction(guess) {
   const e = state.plan.engine;
   state.revealed = true;
   fillCards();
-  if (guess == null) { $('pRes').innerHTML = `The car leaves the impact at <b>${fmtKmh(e.v1AfterMs)}</b>. ${why(e)}`; draw(); return; }
+  if (guess == null) { $('pRes').innerHTML = `Engine: <b>${fmtKmh(e.v1AfterMs)}</b><div class="hint">${why(e)}</div>`; draw(); return; }
   state.guessKmh = guess;
   const truth = kmh(e.v1AfterMs), off = Math.abs(guess - truth);
   const cls = off <= 3 ? 'good' : off <= 10 ? 'meh' : 'bad';
   const verdict = off <= 3 ? 'Spot on!' : off <= 10 ? 'Close.' : 'Not quite.';
-  $('pRes').innerHTML = `<span class="${cls}">${verdict}</span> You said <b>${guess} km/h</b>; the engine says <b>${fmtKmh(e.v1AfterMs)}</b> (off by ${off.toFixed(off < 10 ? 1 : 0)}).<div class="hint">${why(e)}</div>`;
+  $('pRes').innerHTML = `<span class="${cls}">${verdict}</span> You <b>${guess} km/h</b> · engine <b>${fmtKmh(e.v1AfterMs)}</b><div class="hint">${why(e)}</div>`;
   draw();
 }
 function why(e) {
-  if (!e.target.movable) return `The barrier can't move, so the car's momentum is taken by the ground. With restitution e = ${e.restitution}, the car bounces back at e × ${fmtKmh(e.v1Ms)}.`;
+  if (!e.target.movable) return `The barrier can't move, so the car bounces back at ${e.restitution} × its speed.`;
   const m1 = e.car.massKg, m2 = e.target.massKg;
-  return `Momentum is shared: ${group(m1)} kg × ${fmtKmh(e.v1Ms)} = car + ${e.target.name.toLowerCase()} afterwards. The ${m2 > m1 ? 'heavier' : 'lighter'} the target (${group(m2)} kg here), the ${m2 > m1 ? 'more' : 'less'} the car slows.`;
+  return `Momentum is shared with a ${group(m2)} kg target: ${m2 > m1 ? 'heavier' : 'lighter'} than the car, so it slows ${m2 > m1 ? 'a lot' : 'a little'}.`;
 }
 
 // ---------- result cards ----------
 function fillCards() {
   const e = state.plan.engine, b = e.before, a = e.after, movable = e.target.movable;
   $('cards').classList.toggle('locked', !state.revealed);
-  $('cP').innerHTML = movable ? `conserved <small>✓</small>` : `→ ground`;
+  $('cP').innerHTML = movable ? `conserved <small>✓</small>` : `to ground`;
   $('cP2').innerHTML = `<div><span>car</span> ${group(b.carMomentumNs)} → ${group(a.carMomentumNs)}</div>`
     + `<div><span>${movable ? 'target' : 'ground'}</span> 0 → ${group(movable ? a.targetMomentumNs : b.totalMomentumNs - a.carMomentumNs)}</div>`;
   $('cPx').innerHTML = movable
-    ? `In kg·m/s. The total stays <b>${group(b.totalMomentumNs)}</b>: what the car loses, the ${esc(e.target.name.toLowerCase())} gains.`
-    : `In kg·m/s. The barrier is bolted down, so the Earth takes the car's momentum (and then some, because the car bounces back).`;
+    ? `kg·m/s. Total stays <b>${group(b.totalMomentumNs)}</b>: what the car loses, the target gains.`
+    : `kg·m/s. The barrier is bolted down, so the Earth takes it.`;
   $('cJ').innerHTML = `${group(e.impulseNs)}<small>N·s</small>`;
-  $('cJx').innerHTML = `The car's change in momentum, m·Δv = ${group(e.car.massKg)} kg × ${(e.v1Ms - e.v1AfterMs).toFixed(1)} m/s. The ${movable ? 'target gets' : 'barrier gets'} the same push the other way.`;
+  $('cJx').innerHTML = `m·Δv = ${group(e.car.massKg)} kg × ${(e.v1Ms - e.v1AfterMs).toFixed(1)} m/s. Same push the other way on the ${movable ? 'target' : 'barrier'}.`;
   $('cF').innerHTML = `${(e.avgForceN / 1000).toFixed(0)}<small>kN</small> · ${e.avgG.toFixed(1)}<small>g</small>`;
-  $('cFx').innerHTML = `Impulse ÷ contact time (<b>${(e.contactS * 1000).toFixed(0)} ms</b>, crumple ${e.maxCrushM.toFixed(2)} m). Peak ≈ ${e.peakG.toFixed(0)} g. ${e.avgG > 15 ? 'Seatbelts and airbags spread this over the body.' : 'A softer target stretches the time, so the force drops.'}`;
+  $('cFx').innerHTML = `Impulse ÷ <b>${(e.contactS * 1000).toFixed(0)} ms</b> of contact. Peak ≈ ${e.peakG.toFixed(0)} g.`;
   $('cE').innerHTML = `${(e.energyLostJ / 1000).toFixed(0)}<small>kJ</small> · ${e.energyLostPct.toFixed(0)}<small>%</small>`;
-  $('cEx').innerHTML = `Kinetic energy turned into bent metal, heat and sound: ${(b.totalKeJ / 1000).toFixed(0)} kJ before, ${(a.totalKeJ / 1000).toFixed(0)} kJ after. Momentum is kept; motion energy is not.`;
+  $('cEx').innerHTML = `${(b.totalKeJ / 1000).toFixed(0)} → ${(a.totalKeJ / 1000).toFixed(0)} kJ, lost to bent metal, heat and sound.`;
 }
 
 // ---------- engine diagram ----------
@@ -357,7 +357,8 @@ function drawJob(job) {
 async function render() {
   const go = $('go');
   go.disabled = true; go.textContent = 'Rendering…';
-  $('job').hidden = false; $('honest').hidden = true; $('takes').hidden = true;
+
+  $('job').hidden = false; $('honestWrap').hidden = true;
   drawJob({ status: 'running', stage: 'Physics', stages: STAGES_FALLBACK, timings: {}, seconds: 0, detail: 'sending' });
   // rendering reveals the engine's answer: keep the prediction if one was typed
   const typed = $('pIn').value.trim();
@@ -383,27 +384,27 @@ async function render() {
   } catch (err) {
     $('job').insertAdjacentHTML('beforeend', `<div class="err">${esc(err.message || String(err))}</div>`);
   } finally {
-    go.disabled = false; go.textContent = '▶ Render crash test with PAN';
+    go.disabled = false; go.textContent = state.result ? 'Render again' : 'Render with PAN';
   }
 }
 $('go').addEventListener('click', render);
+$('cards').addEventListener('click', (ev) => { if ($('cards').classList.contains('locked')) return; ev.target.closest('.card')?.classList.toggle('open'); });
 
 function showResultNotes(r) {
   const m = r.measured, w = r.warp, e = r.engine, k = r.plan.slowMo;
   const k2 = (ms) => (ms == null ? '–' : fmtKmh(ms));
   const tgt = e.target.movable;
-  $('honest').hidden = false;
-  $('honest').innerHTML = `<b>What PAN rendered vs what the engine computed.</b> PAN put the impact at <b>${m.impactS.toFixed(2)} s</b> (asked ${r.plan.impactPanS} s). `
-    + `Read as ×${k} slow motion, its car approached at <b>${k2(w.raw.approachMs)}</b> (engine ${k2(e.v1Ms)}) and left the impact at <b>${k2(w.raw.carAfterMs)}</b> (engine ${k2(e.v1AfterMs)})`
-    + (tgt ? `; the ${esc(e.target.name.toLowerCase())} moved off at <b>${k2(w.raw.targetAfterMs)}</b> (engine ${k2(e.v2AfterMs)}).` : '.')
-    + ` We retimed the clip ×${w.preFactor.toFixed(2)} before the impact and ×${w.postFactor.toFixed(2)} after it, shown at ×${w.slowMo} slow motion: `
-    + `the time-locked car now approaches at ${k2(w.locked.approachMs)} and leaves at ${k2(w.locked.carAfterMs)}${tgt ? `, the target at ${k2(w.locked.targetAfterMs)}` : ''}. `
-    + `Retiming can't fix PAN's momentum split, so the numbers on screen are always the engine's.`;
+  $('honestWrap').hidden = false;
+  const row = (k, raw, lk, eng) => `<tr><td>${k}</td><td>${raw}</td><td class="lk">${lk}</td><td>${eng}</td></tr>`;
+  $('honest').innerHTML = `<tr><th></th><th>PAN</th><th>locked</th><th>engine</th></tr>`
+    + row('Approach', k2(w.raw.approachMs), k2(w.locked.approachMs), k2(e.v1Ms))
+    + row('Car after', k2(w.raw.carAfterMs), k2(w.locked.carAfterMs), k2(e.v1AfterMs))
+    + (tgt ? row('Target after', k2(w.raw.targetAfterMs), k2(w.locked.targetAfterMs), k2(e.v2AfterMs)) : '')
+    + row('Impact at', `${m.impactS.toFixed(2)} s`, '', `${r.plan.impactPanS} s`);
   const rows = r.seeds.map((s) => `<tr class="${s.take === r.pick ? 'pick' : ''}"><td>${s.take === r.pick ? '▶ ' : ''}take ${s.take}</td>`
     + (s.ok ? `<td>${s.impactS.toFixed(2)} s</td><td>${(s.impactS - r.plan.impactPanS >= 0 ? '+' : '') + (s.impactS - r.plan.impactPanS).toFixed(2)}</td><td>${s.score.toFixed(2)}</td>`
       : `<td colspan="3">${esc((s.error || 'failed').slice(0, 40))}</td>`) + '</tr>').join('');
-  $('takes').innerHTML = `<tr><th>PAN take</th><th>impact</th><th>vs asked</th><th>score</th></tr>${rows}`;
-  $('takes').hidden = false;
+  $('takes').innerHTML = `<tr><th>take</th><th>impact</th><th>vs asked</th><th>score</th></tr>${rows}`;
 }
 
 // ---------- PAN player with overlays ----------
@@ -425,8 +426,8 @@ function setMode(mode) {
   vid.play().catch(() => {});
   ov.width = state.tracks.width; ov.height = state.tracks.height;
   const w = state.result.warp;
-  $('vTag').innerHTML = mode === 'locked' ? `<i>PAN</i> · time-locked to the engine · ×${w.slowMo} slow motion` : `<i>PAN</i> · raw, exactly as generated`;
-  $('vLegend').innerHTML = `<span><b style="background:var(--model)"></b>engine speed</span>${mode === 'raw' ? '<span><b style="background:var(--pan)"></b>PAN measured</span>' : ''}<span><i style="color:#e8edf2"></i>where the engine puts it</span>`;
+  $('vTag').innerHTML = mode === 'locked' ? `<i>PAN</i> · locked · ×${w.slowMo} slow` : `<i>PAN</i> · raw`;
+  $('vLegend').innerHTML = `<span><b style="background:var(--model)"></b>engine speed</span>${mode === 'raw' ? '<span><b style="background:var(--pan)"></b>PAN measured</span>' : ''}<span><i style="color:#e8edf2"></i>engine position</span>`;
 }
 $('mLocked').addEventListener('click', () => setMode('locked'));
 $('mRaw').addEventListener('click', () => setMode('raw'));
@@ -538,8 +539,8 @@ function drawOverlay() {
     + `<span>slow motion</span><span>×${k}</span>` + (locked ? `<span>retime</span><span>×${tr.a.toFixed(2)} / ×${tr.b.toFixed(2)}</span>` : '');
   const w = r.warp;
   $('verdict').innerHTML = locked
-    ? `<b>Time-locked.</b> Car approach ${fmtKmh(w.locked.approachMs)} (engine ${fmtKmh(w.engine.approachMs)}), after impact ${w.locked.carAfterMs == null ? '–' : fmtKmh(w.locked.carAfterMs)} (engine ${fmtKmh(w.engine.carAfterMs)}).`
-    : `<b style="color:var(--pan)">PAN raw.</b> PAN's own speeds (orange) vs the engine (blue). Impact at ${r.measured.impactS.toFixed(2)} s, asked ${r.plan.impactPanS} s.`;
+    ? `<b>Locked</b> · in ${fmtKmh(w.locked.approachMs)} (engine ${fmtKmh(w.engine.approachMs)}) · out ${w.locked.carAfterMs == null ? '–' : fmtKmh(w.locked.carAfterMs)} (engine ${fmtKmh(w.engine.carAfterMs)})`
+    : `<b style="color:var(--pan)">Raw</b> · PAN (orange) vs engine (blue)`;
   $('vTime').textContent = `${tv.toFixed(2)} s`;
   if (vid.duration && document.activeElement !== $('vScrub')) $('vScrub').value = Math.round((tv / vid.duration) * 1000);
 }

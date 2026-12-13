@@ -110,7 +110,7 @@ function learnFloor(yCenter, d, why) {
   floorHits.push(Math.min(procH - 1, yCenter + d / 2)); if (floorHits.length > 5) floorHits.shift();
   const first = floorSrc !== 'auto';
   floorY = median(floorHits); floorSrc = 'auto';
-  if (first) toast(`Found the floor from the ball's ${why}. (F sets it by hand.)`, 4);
+  if (first) toast(`Floor found from the ball's ${why}.`, 3);
 }
 
 // Ball size from a full-resolution crop around the detection. The low-res blob size reads a
@@ -229,7 +229,7 @@ async function startCamera(deviceId) {
     const fr = stream.getVideoTracks()[0].getSettings().frameRate;
     probeShutter(stream.getVideoTracks()[0]);
     const known = loadBallColor();
-    toast(`Camera ${srcW}×${srcH} @ ${fr ? Math.round(fr) : '?'} fps. ` + (known ? 'Remembered your ball color. Throw it once and the floor finds itself.' : 'Pick the ball color (P): click the ball once.'), 5);
+    toast(known ? 'Ball colour remembered. Throw when ready.' : 'Click the ball to lock its colour.', 4);
     loopVideo();
   } catch (e) { toast('Camera failed: ' + e.message + ' (allow camera access in Chrome, or pick Simulated throws)', 8); throw e; }
 }
@@ -239,7 +239,7 @@ $('file').addEventListener('change', async (e) => {
   video.srcObject = null; video.src = URL.createObjectURL(f); video.loop = true;
   await video.play();
   srcEl = video; srcW = video.videoWidth; srcH = video.videoHeight; setupSizes(); floorY = null; floorSrc = null; floorHits = [];
-  toast('Video loaded. Pick the ball color (P) and set the floor (F).', 4);
+  toast('Video loaded. Click the ball to lock its colour.', 4);
   loopVideo();
 });
 
@@ -531,7 +531,7 @@ function track(det, t) {
   }
   if (state === 'cooldown' && t > cooldownUntil) state = 'idle';
   if (det && phase !== 'recording' && srcKind !== 'sim' && det.d > 0.06 * procW && performance.now() > hintUntil + 4000)
-    toast('The ball is very close to the camera. Step back 2–3 m so it looks small, then throw sideways across the view.', 5);
+    toast('Too close to the camera. Step back 2–3 m and throw sideways.', 5);
   if (phase === 'recording' && state === 'idle' && det) {
     const sp = speedNow();
     if (sp != null && sp > startSpeed && steadyStart()) {
@@ -645,7 +645,7 @@ function finish(reason, t) {
     const sr = sizeRatio(F.pts);
     if (srcKind !== 'sim' && sr > 3) {
       const ds = F.pts.filter((p) => !p.diff && !p.relaxed).map((p) => p.d);
-      toast(`The ball flew toward or away from the camera (it looked ${Math.round(Math.max(...ds))} px, then ${Math.max(1, Math.round(Math.min(...ds)))} px). One camera can't see depth: stand 2–3 m away and throw sideways, across the view.`, 9);
+      toast('The ball flew toward the camera. Stand 2–3 m back and throw sideways, across the view.', 6);
     } else toast('Could not find a clean arc. Throw slower and sideways across the frame.', 5);
     return;
   }
@@ -911,18 +911,18 @@ function drawGhost() {
 function setBanner() {
   const b = $('banner');
   let html;
-  if (needPick()) html = `<span class="step" style="color:var(--guess)">STEP 1</span>Hold the ball up and <b style="color:var(--ball)">click on it</b>`;
+  if (needPick()) html = `<span class="step" style="color:var(--guess)">STEP 1</span>Hold up the ball and <b style="color:var(--ball)">click it</b>`;
   else if (state === 'flight' && phase === 'recording') html = `<span class="step" style="color:var(--bad)">●</span><span style="color:var(--model)">TRACKING · predicting landing</span>`;
-  else if (phase === 'recording') html = `<span class="step" style="color:var(--bad)">● REC ${recStartT != null ? (nowT - recStartT).toFixed(1) : '0.0'}s</span>Throw now. It stops by itself when the ball lands`;
+  else if (phase === 'recording') html = `<span class="step" style="color:var(--bad)">● REC ${recStartT != null ? (nowT - recStartT).toFixed(1) : '0.0'}s</span>Throw now`;
   else if (phase === 'ready' && !last) html = guessX == null
-    ? `<span class="step">READY</span>Guess where it lands <kbd>G</kbd>, then press <b>Start</b>`
-    : `<span class="step">READY</span>Press <b>Start</b> (Space), then throw`;
+    ? `<span class="step">READY</span>Guess <kbd>G</kbd>, then <b>Start</b>`
+    : `<span class="step">READY</span>Press <b>Start</b>, then throw`;
   else if (last) {
     const g = last.guessX != null ? Math.abs(last.guessX - last.landX) : null, m = last.early ? Math.abs(last.early.x - last.landX) : null;
     html = `<span class="step">3</span>` +
       (m != null ? `Model off by <span style="color:var(--model)">${fmtCm(m)}</span>` : 'Throw tracked') +
       (g != null ? ` · you off by <span style="color:var(--guess)">${fmtCm(g)}</span>` : '') +
-      ` · explore it, or press Next throw`;
+      '';
   }
   if (b.innerHTML !== html) b.innerHTML = html;
 }
@@ -1023,9 +1023,9 @@ function updateGhostText() {
   $('gAngleV').textContent = `${ghost.angle >= 0 ? '+' : ''}${ghost.angle}°`;
   $('gSpeedV').textContent = `×${ghost.speed.toFixed(2)}`;
   const s = ghostRun();
-  if (!last) { $('gOut').textContent = 'Throw once to unlock the ghost.'; return; }
-  if (!last.lpar) { $('gOut').textContent = 'Need a scale: calibrate (C) or make one long throw.'; return; }
-  if (!ghostChanged()) { $('gOut').textContent = 'Move a slider or pick a planet to re-run this throw.'; return; }
+  if (!last) { $('gOut').textContent = 'Throw once to unlock.'; return; }
+  if (!last.lpar) { $('gOut').textContent = 'Needs a scale: calibrate (C) or one long throw.'; return; }
+  if (!ghostChanged()) { $('gOut').textContent = 'Pick a planet or move a slider.'; return; }
   const b = ghostRun(true);
   if (!s?.land || !b?.land) { $('gOut').textContent = 'Ghost never lands in frame.'; return; }
   // compare with the same throw re-run unchanged, so only the change you made shows up
@@ -1074,9 +1074,9 @@ view.addEventListener('click', (e) => {
     setRange('sMin', Math.round(Math.max(15, s * 55))); setRange('vMin', Math.round(Math.max(10, v * 45)));
     lastSel = { x: p.x, y: p.y }; locked = true; ballD = null; recent = [];
     ballColor = { h, s, v }; saveBallColor();
-    toast(`Locked on the ball · hue ${h.toFixed(0)}°, sat ${(s * 100).toFixed(0)}%, bright ${(v * 100).toFixed(0)}%`);
+    toast('Ball colour locked');
   } else if (clickMode === 'floor') { floorY = p.y; floorSrc = 'manual'; toast('Floor set'); }
-  else if (clickMode === 'guess') { guessX = p.x; last = null; updatePanel(); toast('Guess placed. Press Start (Space), then throw!'); }
+  else if (clickMode === 'guess') { guessX = p.x; last = null; updatePanel(); toast('Guess placed. Press Start, then throw.'); }
   setMode(null);
 });
 function setMode(m) {
@@ -1102,7 +1102,7 @@ $('btnIgnore').onclick = () => {
       const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < procW && yy < procH) exclude[yy * procW + xx] = 1;
     }
   }
-  $('btnIgnore').classList.add('on'); toast('Everything ball-coloured right now is ignored (take the ball out of view first)');
+  $('btnIgnore').classList.add('on'); toast('Ignoring everything ball-coloured in view now');
 };
 $('btnMask').onclick = () => { showMask = !showMask; $('btnMask').classList.toggle('on', showMask); };
 $('ctl').onclick = ctlPress;
@@ -1183,12 +1183,12 @@ function drawProgress() {
     g.map((v, i) => `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="4" fill="var(--guess)"><title>throw ${i + 1}: off by ${fmtCm(v)}</title></circle>`).join('') +
     `<text x="${pad}" y="${pad + 2}" fill="var(--dim)" font-size="10">miss distance</text>`;
   const t = $('progTxt');
-  if (g.length === 1) t.textContent = `First guess off by ${fmtCm(g[0])}. Guess again before the next throw.`;
+  if (g.length === 1) t.textContent = `First guess off by ${fmtCm(g[0])}.`;
   else {
     const first = g[0], lastG = g[g.length - 1], k = first / Math.max(lastG, 1e-6);
     t.innerHTML = k >= 1.2
-      ? `First guess off by ${fmtCm(first)}, latest off by ${fmtCm(lastG)}: <b style="color:var(--guess)">${k.toFixed(1)}× closer</b> in ${g.length} throws.`
-      : `First guess off by ${fmtCm(first)}, latest off by ${fmtCm(lastG)}. Watch the arc and adjust.`;
+      ? `${fmtCm(first)} → ${fmtCm(lastG)}: <b style="color:var(--guess)">${k.toFixed(1)}× closer</b> in ${g.length} throws`
+      : `${fmtCm(first)} → ${fmtCm(lastG)} off`;
   }
 }
 
@@ -1399,11 +1399,9 @@ function exploreSync() {
   $('exGk').textContent = s.gMeasured ? 'Gravity (measured)' : 'Gravity';
   $('exGv').textContent = s.g ? `${s.g.toFixed(2)}` : '–';
   const g10 = s.g ? (s.g / 10).toFixed(2) : null;
-  $('exNote').innerHTML = !pp ? 'Calibrate the scale (C, ball held still) to see real meters and m/s.'
-    : `<span style="color:var(--model)">Sideways speed</span> stays ${(s.vx / pp).toFixed(1)} m/s the whole flight. `
-    + `<span style="color:var(--guess)">Up/down speed</span> drops ${g10} m/s every 0.1 s: that's gravity`
-    + (s.gMeasured ? ' (measured from this throw).' : ' (9.81 assumed; press C with the ball held still to measure it).')
-    + (Math.abs(s.vy / pp) < 0.25 ? ' <b>At the top it only stops going up; it never stops moving.</b>' : '');
+  $('exNote').innerHTML = !pp ? 'Calibrate (C) to see metres and m/s.'
+    : `<span style="color:var(--model)">Sideways</span> stays ${(s.vx / pp).toFixed(1)} m/s. <span style="color:var(--guess)">Up/down</span> drops ${g10} m/s every 0.1 s: gravity${s.gMeasured ? '' : ' (assumed)'}.`
+    + (Math.abs(s.vy / pp) < 0.25 ? ' <b>At the top it still moves sideways.</b>' : '');
   drawExGraph();
 }
 function drawExGraph() {
@@ -1658,11 +1656,11 @@ async function panRender() {
 function panUi() {
   const ok = !!(last && last.lpar && ppm()) && phase === 'result';
   $('btnPan').disabled = !ok || panBusy;
-  $('btnPan').innerHTML = panBusy ? 'Rendering with PAN…' : '▶ Render this what-if with PAN<kbd>V</kbd>';
+  $('btnPan').innerHTML = panBusy ? 'Rendering…' : 'Render with PAN<kbd>V</kbd>';
   $('btnPanAgain').hidden = !panLast || panBusy;
   const w = Object.values(WORLDS).find((x) => Math.abs(x.g - ghost.g) < 0.01)?.name || 'Earth';
-  if (!ok && last && phase === 'result' && !ppm()) $('pNote').innerHTML = 'PAN needs to know the scale of your room first: hold the ball still and press <b>C</b> (calibrate), or make one long throw.';
-  if (ok && !panBusy) $('pNote').innerHTML = `PAN will film: <b>${OBJECTS[panObj].name.toLowerCase()}</b>, thrown at <b>${(last.lpar.speed * ghost.speed).toFixed(1)} m/s</b> and <b>${(last.lpar.angle + ghost.angle).toFixed(0)}°</b>, on <b>${w}</b>. About 35 s.`;
+  if (!ok && last && phase === 'result' && !ppm()) $('pNote').innerHTML = 'Needs a scale: calibrate (<b>C</b>) or make one long throw.';
+  if (ok && !panBusy) $('pNote').innerHTML = `${OBJECTS[panObj].name} · <b>${(last.lpar.speed * ghost.speed).toFixed(1)} m/s</b> at <b>${(last.lpar.angle + ghost.angle).toFixed(0)}°</b> · ${w} · ~35 s`;
 }
 $('pObj').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;

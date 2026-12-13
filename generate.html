@@ -6,86 +6,68 @@
 <title>Panacadabra · Imagine it</title>
 <link rel="stylesheet" href="ui.css">
 <style>
-  * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
-    font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif; }
-  .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-variant-numeric: tabular-nums; }
-  #app { display: grid; grid-template-columns: 1fr 360px; grid-template-rows: auto 1fr; height: 100vh; }
-  header { grid-column: 1 / 3; display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
-  .logo { font-weight: 800; letter-spacing: .5px; margin-right: 8px; }
-  .logo b { color: var(--ball); }
-  header .sub { color: var(--dim); font-size: 13px; margin-left: auto; }
-  #stage { position: relative; overflow: hidden; display: grid; place-items: center; background: #000; }
+  #stage { position: relative; overflow: hidden; display: grid; place-items: center; background: var(--bg); }
   #preview { width: 100%; height: 100%; display: block; }
-  aside { border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 14px; }
-  h3 { margin: 18px 0 8px; font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--dim); }
-  h3:first-child { margin-top: 0; }
-  label.ctl { display: grid; grid-template-columns: 70px 1fr 64px; gap: 8px; align-items: center; font-size: 12px; color: var(--dim); margin: 6px 0; }
-  input[type=range] { width: 100%; accent-color: var(--pan); }
-  .place { width: 100%; background: #0a0e12; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 13px; }
-  .place:focus { outline: none; border-color: var(--pan); }
-  .nums { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
-  .nums div { background: #0a0e12; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
-  .nums .k { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .04em; }
-  .nums .v { font-size: 16px; font-weight: 700; }
-  .nums .e { font-size: 11px; color: var(--dim); }
-  .intro { position: absolute; left: 18px; top: 16px; max-width: 520px; background: rgba(7,9,12,.8); border: 1px solid var(--line);
-    border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.5; backdrop-filter: blur(6px); }
-  .intro b { color: var(--pan); }
-  .legend { position: absolute; right: 16px; top: 16px; font-size: 12px; color: var(--dim); display: grid; gap: 4px; background: rgba(7,9,12,.8); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
-  .legend i { display: inline-block; width: 22px; height: 0; border-top: 3px dashed; vertical-align: middle; margin-right: 6px; }
-  .btn2 { width: 100%; margin-top: 8px; background: #141a21; color: var(--text); border: 1px solid var(--line); border-radius: 9px; padding: 9px; font: inherit; font-size: 13px; cursor: pointer; }
-  .btn2:disabled { opacity: .35; cursor: default; }
-  .btn2[hidden] { display: none; }
+  .intro { position: absolute; left: 16px; top: 16px; border-radius: 999px; padding: 5px 12px; font-size: 12.5px; color: var(--dim); }
+  .intro b { color: var(--model); font-weight: 600; }
+  .legend { position: absolute; right: 16px; top: 16px; font-size: 12px; color: var(--dim); display: flex; gap: 14px; border-radius: 999px; padding: 5px 12px; }
+  .legend i { display: inline-block; width: 18px; height: 0; border-top: 2px dashed; vertical-align: middle; margin-right: 6px; }
+  .place { margin-top: 2px; }
+  #fitNote .btn2 { margin-top: 8px; }
 </style>
 </head>
 <body>
 <div id="app">
   <header>
-    <a class="logo" href="/" title="Home" style="color:inherit;text-decoration:none">PANA<b>CADABRA</b></a>
-    <nav class="modes"><a href="index.html">Throw it</a><a href="generate.html" class="on">Imagine it</a><a href="crash.html">Crash lab</a></nav>
-    <span class="sub">No camera? Imagine the throw. The physics engine decides; PAN films it.</span>
+    <a class="logo" href="/" title="Home">PANA<b>CADABRA</b></a>
+    <nav class="modes" aria-label="Modes"><a href="index.html">Throw it</a><a href="generate.html" class="on" aria-current="page">Imagine it</a><a href="crash.html">Crash lab</a></nav>
   </header>
 
   <div id="stage">
     <canvas id="preview"></canvas>
-    <div class="intro" id="intro">Set up a throw on the right. The diagram is the <b>engine's answer</b>, computed instantly. Press <b>Generate</b> and PAN films the same throw in the place you describe, with the ball locked to that answer.</div>
-    <div class="legend"><span><i style="color:#7d8a98"></i>Same throw on Earth</span><span><i style="color:#3be8ff"></i>Your what-if</span></div>
+    <div class="intro glass" id="intro"><b>Engine</b> preview · updates live</div>
+    <div class="legend glass"><span><i style="color:#7d8a98"></i>Same throw on Earth</span><span><i style="color:#3be8ff"></i>Your what-if</span></div>
   </div>
 
   <aside>
-    <h3>Where</h3>
-    <input id="place" class="place" maxlength="200" value="a bright school gym with a plain pale wall and a polished wooden floor">
-    <div class="chips" id="places">
-      <button data-p="a bright school gym with a plain pale wall and a polished wooden floor" class="on">School gym</button>
-      <button data-p="a cosy living room with a sofa against the back wall and a light wooden floor">Living room</button>
-      <button data-p="a sunny backyard lawn with a wooden fence behind">Backyard</button>
-      <button data-p="a grey science classroom with a whiteboard on the back wall">Classroom</button>
-    </div>
+    <section class="sec">
+      <h3>Where</h3>
+      <div class="chips" id="places">
+        <button data-p="a bright school gym with a plain pale wall and a polished wooden floor" class="on">Gym</button>
+        <button data-p="a cosy living room with a sofa against the back wall and a light wooden floor">Home</button>
+        <button data-p="a sunny backyard lawn with a wooden fence behind">Yard</button>
+        <button data-p="a grey science classroom with a whiteboard on the back wall">Class</button>
+      </div>
+      <input id="place" class="field place" maxlength="200" aria-label="Describe the place" value="a bright school gym with a plain pale wall and a polished wooden floor">
+    </section>
 
-    <h3>What</h3>
-    <div class="chips" id="objs">
-      <button data-o="tennis" class="on">Tennis ball</button><button data-o="basketball">Basketball</button><button data-o="bowling">Bowling ball</button>
-    </div>
-    <label class="ctl">Speed <input type="range" id="speed" min="10" max="60" value="22"><span class="mono" id="speedV"></span></label>
-    <label class="ctl">Angle <input type="range" id="angle" min="10" max="80" value="45"><span class="mono" id="angleV"></span></label>
+    <section class="sec">
+      <h3>Throw</h3>
+      <div class="chips" id="objs">
+        <button data-o="tennis" class="on">Tennis</button><button data-o="basketball">Basketball</button><button data-o="bowling">Bowling</button>
+      </div>
+      <label class="ctl">Speed <input type="range" id="speed" min="10" max="60" value="22"><span class="mono" id="speedV"></span></label>
+      <label class="ctl">Angle <input type="range" id="angle" min="10" max="80" value="45"><span class="mono" id="angleV"></span></label>
+    </section>
 
-    <h3>Gravity</h3>
-    <div class="chips" id="worlds">
-      <button data-w="earth">Earth</button><button data-w="moon" class="on">Moon</button><button data-w="mars">Mars</button><button data-w="jupiter">Jupiter</button>
-    </div>
+    <section class="sec">
+      <h3>Gravity</h3>
+      <div class="chips" id="worlds">
+        <button data-w="earth">Earth</button><button data-w="moon" class="on">Moon</button><button data-w="mars">Mars</button><button data-w="jupiter">Jupiter</button>
+      </div>
+      <div class="tiles" id="nums" style="margin-top:4px"></div>
+      <details class="why"><summary>Why</summary><div id="explain"></div></details>
+    </section>
 
-    <h3>The engine's answer</h3>
-    <div class="nums" id="nums"></div>
-    <div class="panNote" id="explain"></div>
-
-    <div class="panNote" id="shotNote" hidden></div>
-    <div class="panNote fitNote" id="fitNote" hidden><span id="fitMsg"></span> <button id="fitBtn" class="btn2">Fit it in the frame</button></div>
-    <button id="go" class="btnPan">▶ Generate with PAN</button>
-    <div class="job" id="job" hidden></div>
-    <button id="again" class="btn2" hidden>Show the last video</button>
-    <button id="chain" class="btn2" hidden>Same scene, new what-if</button>
-    <div class="panNote" id="chainNote" hidden>Change the gravity, speed, angle or object above, then press this to re-film the throw in the scene PAN just made (the scale comes from the ball's real size).</div>
+    <section class="sec">
+      <div class="panNote fitNote" id="fitNote" hidden><span id="fitMsg"></span><button id="fitBtn" class="btn2">Fit it in the frame</button></div>
+      <button id="go" class="btnPan">Generate with PAN</button>
+      <div class="meta" id="shotNote" hidden></div>
+      <div class="job" id="job" hidden></div>
+      <button id="again" class="btn2" hidden>Show last video</button>
+      <button id="chain" class="btn2" hidden title="Re-film this throw in the scene PAN just made, with your new settings">Same scene, new what-if</button>
+      <div id="chainNote" hidden></div>
+    </section>
   </aside>
 </div>
 <script type="module" src="generate.js"></script>

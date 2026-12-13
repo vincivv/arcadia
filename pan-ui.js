@@ -182,15 +182,15 @@ export function createPlayer(host, { onClose } = {}) {
     el.querySelector('.hud').innerHTML = rows.map(([k, v2]) => `<span>${k}</span><span>${v2}</span>`).join('');
     const ok = v.gravity != null && v.points >= 12 && Math.abs(v.gravity - v.target) <= 0.1 * v.target;
     el.querySelector('.verdict').innerHTML = ok
-      ? `<b>${v.gravity} m/s²</b> measured in this video (target ${v.target}).<br>PAN's own version was <b style="color:var(--pan)">${R.pick.raw_rms_cm} cm</b> off the physics; the lock pins the ball to the engine's path.`
-      : `<b style="color:var(--pan)">Check failed:</b> the ball was not visible long enough to measure gravity (${v.points ?? 0} frames). Try a smaller throw so it stays in the frame.`;
+      ? `<b>${v.gravity} m/s²</b> measured · target ${v.target}<br><span style="color:var(--dim)">PAN alone was <b style="color:var(--pan)">${R.pick.raw_rms_cm} cm</b> off; now locked to the engine</span>`
+      : `<b style="color:var(--pan)">Check failed</b> · ball visible for only ${v.points ?? 0} frames. Try a smaller throw.`;
   }
   function setSource(which) {
     const t = video.currentTime, playing = !video.paused;
     rawMode = which === 'raw';
     video.src = which === 'raw' ? R.raw : R.video;
     q('locked').classList.toggle('on', which !== 'raw'); q('raw').classList.toggle('on', which === 'raw');
-    el.querySelector('.tag').innerHTML = which === 'raw' ? '<i>PAN</i> as generated' : '<i>PAN</i> + physics lock';
+    el.querySelector('.tag').innerHTML = which === 'raw' ? '<i>PAN</i> · raw' : '<i>PAN</i> · physics-locked';
     video.addEventListener('loadedmetadata', () => { video.currentTime = t; if (playing) video.play().catch(() => {}); }, { once: true });
   }
   async function open(result) {

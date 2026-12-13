@@ -6,105 +6,89 @@
 <title>Panacadabra · Crash lab</title>
 <link rel="stylesheet" href="ui.css">
 <style>
-  * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
-    font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif; }
-  .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-variant-numeric: tabular-nums; }
-  #app { display: grid; grid-template-columns: 1fr 360px; grid-template-rows: auto 1fr; height: 100vh; }
-  header { grid-column: 1 / 3; display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
-  .logo { font-weight: 800; letter-spacing: .5px; margin-right: 8px; }
-  .logo b { color: var(--ball); }
-  header .sub { color: var(--dim); font-size: 13px; margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  kbd { font: 11px ui-monospace, monospace; color: var(--dim); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-left: 4px; }
-  :focus-visible { outline: 2px solid var(--model); outline-offset: 2px; }
-
-  /* stage: a 16:9 screen with the engine schematic; the PAN player covers it when a render is ready */
-  #stage { position: relative; overflow: hidden; display: grid; grid-template-rows: 1fr auto; background: #000; min-height: 0; }
-  #screenWrap { position: relative; display: grid; place-items: center; min-height: 0; padding: 14px; }
-  #screen { position: relative; width: 100%; max-height: 100%; aspect-ratio: 16 / 9; background: #0a0d11; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  #stage { position: relative; overflow: hidden; display: grid; grid-template-rows: 1fr auto; background: var(--bg); min-height: 0; }
+  #screenWrap { position: relative; display: grid; place-items: center; min-height: 0; padding: 16px; }
+  #screen { position: relative; width: 100%; max-height: 100%; aspect-ratio: 16 / 9; background: #0d0f12; border: 1px solid var(--line); border-radius: var(--r2); overflow: hidden; }
   #sim { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  .simTag { position: absolute; top: 12px; left: 12px; padding: 6px 11px; border-radius: 999px; background: rgba(7,9,12,.8);
-    border: 1px solid var(--line); font-weight: 700; font-size: 13px; }
+  .simTag { position: absolute; top: 12px; left: 12px; padding: 4px 10px; border-radius: 999px; font-weight: 600; font-size: 12px; }
   .simTag i { font-style: normal; color: var(--model); }
-  .simBar { display: flex; gap: 8px; align-items: center; padding: 8px 14px; background: var(--panel); border-top: 1px solid var(--line); flex-wrap: wrap; }
-  .simBar button, .player .bar button { background: #141a21; color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: 6px 10px; font: inherit; font-size: 12px; cursor: pointer; }
-  .simBar button.on { border-color: var(--model); color: var(--model); }
-  .simBar input[type=range] { flex: 1; min-width: 120px; accent-color: var(--model); }
+  .simBar { display: flex; gap: 8px; align-items: center; padding: 8px 16px; background: var(--panel); border-top: 1px solid var(--line); flex-wrap: wrap; }
+  .simBar button { background: var(--raised); color: var(--text); border: 1px solid var(--line2); border-radius: 7px; padding: 5px 10px; font-size: 12px; cursor: pointer; }
+  .simBar button.on { background: var(--hover); border-color: rgba(255,255,255,.28); }
+  .simBar input[type=range] { flex: 1; min-width: 120px; }
   .simBar .mono { font-size: 12px; color: var(--dim); min-width: 92px; text-align: right; }
   .simBar .grp { display: inline-flex; gap: 2px; }
-  .simBar .sep { width: 1px; height: 22px; background: var(--line); }
+  .simBar .sep { width: 1px; height: 20px; background: var(--line); }
+  #showVideo { background: var(--pan) !important; color: #1a0f02 !important; border: 0 !important; font-weight: 700; }
   #showVideo[hidden] { display: none; }
-  .player .bar .grp { display: inline-flex; gap: 2px; }
-  .player .bar .sep { width: 1px; height: 22px; background: var(--line); }
-  .player .legend { position: absolute; top: 52px; left: 12px; white-space: nowrap; padding: 6px 10px; border-radius: 10px; background: rgba(7,9,12,.8); border: 1px solid var(--line);
-    font-size: 11px; color: var(--dim); display: flex; gap: 12px; backdrop-filter: blur(6px); }
+  .player .legend { position: absolute; top: 50px; left: 12px; white-space: nowrap; padding: 5px 10px; border-radius: var(--r); font-size: 11px; color: var(--dim); display: flex; gap: 12px; }
   .player .legend i { display: inline-block; width: 18px; height: 0; border-top: 2px dashed currentColor; vertical-align: middle; margin-right: 5px; }
   .player .legend b { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 5px; border-radius: 2px; }
 
-  aside { border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 14px; }
-  h3 { margin: 16px 0 7px; font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--dim); display: flex; align-items: baseline; gap: 6px; }
-  h3:first-child { margin-top: 0; }
-  h3 .n { color: var(--text); background: #18202a; border-radius: 4px; padding: 0 5px; letter-spacing: 0; }
-  .chips button { display: grid; gap: 1px; text-align: left; }
-  .chips button small { color: var(--dim); font-size: 10.5px; font-family: ui-monospace, monospace; }
-  .chips button.on small { color: #c98340; }
-  .chips button .sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: 0; }
-  label.ctl { display: grid; grid-template-columns: 52px 1fr 92px; gap: 8px; align-items: center; font-size: 12px; color: var(--dim); margin: 8px 0 2px; }
-  label.ctl input[type=range] { width: 100%; accent-color: var(--pan); }
-  label.ctl .mono { color: var(--text); text-align: right; font-size: 13px; }
+  /* car / target pickers: two-line segmented buttons */
+  .chips.two { display: grid; grid-template-columns: 1fr 1fr; }
+  .chips.two button { display: grid; gap: 1px; text-align: left; padding: 6px 9px; }
+  .chips.two button small { color: var(--faint); font-size: 10.5px; font-family: ui-monospace, monospace; }
+  .chips button .sw { display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 6px; vertical-align: 1px; }
 
-  .predict { background: #0a0e12; border: 1px solid var(--line); border-left: 3px solid var(--guess); border-radius: 10px; padding: 10px 12px; font-size: 13px; }
-  .predict p { margin: 0 0 8px; line-height: 1.45; }
+  .predict p { margin: 0 0 8px; font-size: 13.5px; color: var(--text); }
   .predict form { display: flex; gap: 6px; align-items: center; }
-  .predict input { width: 88px; background: #141a21; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; font: inherit; font-size: 14px; font-family: ui-monospace, monospace; }
+  .predict input { width: 96px; background: var(--bg); color: var(--text); border: 1px solid var(--line2); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 14px; font-family: ui-monospace, monospace; }
   .predict input:focus { outline: none; border-color: var(--guess); }
-  .predict .u { color: var(--dim); font-size: 12px; }
-  .predict button { background: #1d1a0b; color: var(--guess); border: 1px solid var(--guess); border-radius: 8px; padding: 7px 11px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
-  .predict .skip { background: none; border: 0; color: var(--dim); text-decoration: underline; padding: 4px 0 0; font-weight: 400; }
-  .predict .res { margin-top: 8px; line-height: 1.5; }
-  .predict .res b { font-family: ui-monospace, monospace; }
-  .predict .res .good { color: var(--ball); } .predict .res .meh { color: var(--guess); } .predict .res .bad { color: var(--bad); }
-  .predict .hint { color: var(--dim); font-size: 11.5px; margin-top: 4px; }
+  .predict .u { color: var(--faint); font-size: 12px; }
+  .predict button[type=submit] { margin-left: auto; background: var(--guess); color: #1a1502; border: 0; border-radius: 8px; padding: 8px 12px; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+  .predict .skip { background: none; border: 0; color: var(--faint); padding: 6px 0 0; font-size: 12px; cursor: pointer; }
+  .predict .skip:hover { color: var(--dim); }
+  .predict .res { margin-top: 8px; line-height: 1.5; font-size: 12.5px; color: var(--dim); }
+  .predict .res:empty { display: none; }
+  .predict .res b { font-family: ui-monospace, monospace; color: var(--text); }
+  .predict .res .good { color: var(--ball); font-weight: 700; } .predict .res .meh { color: var(--guess); font-weight: 700; } .predict .res .bad { color: var(--bad); font-weight: 700; }
+  .predict .hint { color: var(--faint); font-size: 12px; margin-top: 4px; }
 
-  .cards { display: grid; gap: 6px; position: relative; }
-  .card { background: #0a0e12; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  .cards { display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; position: relative; }
+  .card { background: var(--raised); padding: 10px 12px; cursor: pointer; }
+  .card:hover { background: var(--hover); }
   .card .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-  .card .k { font-size: 11px; color: var(--dim); }
-  .card .v { font-size: 18px; font-weight: 700; font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .card .v small { font-size: 11px; color: var(--dim); font-weight: 500; margin-left: 2px; }
-  .card .x { font-size: 11.5px; color: var(--dim); line-height: 1.4; margin-top: 3px; }
+  .card .k { font-size: 12px; color: var(--dim); }
+  .card .k::after { content: '›'; margin-left: 6px; color: var(--faint); display: inline-block; transition: transform .15s; }
+  .card.open .k::after { transform: rotate(90deg); }
+  .card .v { font-size: 17px; font-weight: 650; font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .card .v small { font-size: 11px; color: var(--faint); font-weight: 500; margin-left: 2px; }
+  .card .x { display: none; font-size: 12px; color: var(--dim); line-height: 1.5; margin-top: 6px; }
+  .card.open .x { display: block; }
   .card .x b { color: var(--text); font-weight: 600; }
   .card .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 4px; font-size: 12px; font-family: ui-monospace, monospace; }
-  .card .row2 span { color: var(--dim); }
+  .card .row2 span { color: var(--faint); }
+  .cards.locked .card { cursor: default; }
   .cards.locked .card .v, .cards.locked .card .x, .cards.locked .card .row2 { filter: blur(6px); user-select: none; }
   .cards .lockMsg { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; font-size: 12.5px; color: var(--text); pointer-events: none; }
-  .cards .lockMsg span { background: rgba(7,9,12,.88); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+  .cards .lockMsg span { border-radius: 999px; padding: 6px 12px; }
   .cards:not(.locked) .lockMsg { display: none; }
 
-  .takes { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-top: 6px; font-family: ui-monospace, monospace; }
-  .takes th { color: var(--dim); font-weight: 500; text-align: right; padding: 3px 4px; border-bottom: 1px solid var(--line); }
-  .takes td { text-align: right; padding: 3px 4px; border-bottom: 1px solid var(--line); }
-  .takes th:first-child, .takes td:first-child { text-align: left; }
+  .cmpT, .takes { width: 100%; border-collapse: collapse; font-size: 12px; font-family: ui-monospace, monospace; }
+  .cmpT { margin-top: 10px; }
+  .cmpT th, .takes th { color: var(--faint); font-weight: 500; text-align: right; padding: 4px 4px; border-bottom: 1px solid var(--line); }
+  .cmpT td, .takes td { text-align: right; padding: 4px 4px; border-bottom: 1px solid var(--line); }
+  .cmpT th:first-child, .cmpT td:first-child, .takes th:first-child, .takes td:first-child { text-align: left; font-family: -apple-system, sans-serif; color: var(--dim); }
+  .cmpT td.lk { color: var(--model); }
   .takes tr.pick td { color: var(--pan); }
-  .btn2 { width: 100%; margin-top: 6px; background: #141a21; color: var(--text); border: 1px solid var(--line); border-radius: 9px; padding: 8px; font: inherit; font-size: 13px; cursor: pointer; }
-  .btn2[hidden] { display: none; }
-  .panNote[hidden] { display: none; }
+  #honestWrap[hidden] { display: none; }
+  @media (max-width: 600px) { .simTag { display: none; } }
   .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 </style>
 </head>
 <body>
 <div id="app">
   <header>
-    <a class="logo" href="/" title="Home" style="color:inherit;text-decoration:none">PANA<b>CADABRA</b></a>
+    <a class="logo" href="/" title="Home">PANA<b>CADABRA</b></a>
     <nav class="modes" aria-label="Modes"><a href="index.html">Throw it</a><a href="generate.html">Imagine it</a><a href="crash.html" class="on" aria-current="page">Crash lab</a></nav>
-    <span class="sub">Impulse &amp; momentum. The physics engine decides the crash; PAN films it; we lock the film to the physics.</span>
   </header>
 
   <main id="stage">
     <div id="screenWrap">
       <div id="screen">
         <canvas id="sim" aria-label="Diagram of the computed crash"></canvas>
-        <div class="simTag" id="simTag"><i>Engine</i> · computed instantly</div>
+        <div class="simTag glass" id="simTag"><i>Engine</i> · physics</div>
       </div>
     </div>
     <div class="simBar" id="simBar">
@@ -114,7 +98,7 @@
       <span class="mono" id="sTime">t = 0.000 s</span>
       <span class="sep"></span>
       <div class="grp" role="group" aria-label="Diagram speed" id="sRates"></div>
-      <button id="showVideo" hidden title="Show the PAN video (V)">▶ PAN video</button>
+      <span class="grow"></span><button id="showVideo" hidden title="Show the PAN video (V)">▶ PAN video</button>
     </div>
     <div class="player" id="player" hidden>
       <div class="screen">
@@ -122,7 +106,7 @@
         <canvas class="overlay" id="ov"></canvas>
         <div class="tag" id="vTag"><i>PAN</i> · time-locked</div>
         <div class="legend" id="vLegend"></div>
-        <button class="close" id="closeVid" title="Back to the engine diagram (Esc)">✕ Diagram</button>
+        <button class="close" id="closeVid" title="Back to the engine diagram (Esc)">✕ Close</button>
         <div class="hud" id="hud"></div>
         <div class="verdict" id="verdict"></div>
       </div>
@@ -144,39 +128,47 @@
   </main>
 
   <aside>
-    <h3><span class="n">1</span> Set up the crash</h3>
-    <div class="chips" id="cars" role="group" aria-label="Car"></div>
-    <label class="ctl">Speed <input type="range" id="speed" min="10" max="80" value="50" step="1"><span class="mono" id="speedV"></span></label>
-    <div class="chips" id="targets" role="group" aria-label="What it hits"></div>
+    <section class="sec">
+      <h3><span class="n">1</span> Set up</h3>
+      <div class="chips two" id="cars" role="group" aria-label="Car"></div>
+      <label class="ctl">Speed <input type="range" id="speed" min="10" max="80" value="50" step="1"><span class="mono" id="speedV"></span></label>
+      <div class="chips two" id="targets" role="group" aria-label="What it hits" style="margin-top:8px"></div>
+    </section>
 
-    <h3><span class="n">2</span> Predict first</h3>
-    <div class="predict" id="predict">
-      <p id="pQ">Right after the impact, how fast is the car going? <span class="u">(km/h, negative if it bounces back)</span></p>
+    <section class="sec predict" id="predict">
+      <h3><span class="n">2</span> Predict</h3>
+      <p id="pQ">Car speed right after impact?</p>
       <form id="pForm" autocomplete="off">
         <label class="srOnly" for="pIn">Your prediction in km/h</label>
-        <input id="pIn" type="number" step="1" min="-80" max="80" placeholder="?" inputmode="numeric">
-        <span class="u">km/h</span>
-        <button type="submit">Lock it in <kbd style="color:inherit;border-color:currentColor;opacity:.6">↵</kbd></button>
+        <input id="pIn" type="number" step="1" min="-80" max="80" placeholder="km/h" inputmode="numeric" title="Negative if it bounces back">
+        <span class="u">− = bounces back</span>
+        <button type="submit">Lock in</button>
       </form>
-      <button class="skip" id="pSkip" type="button">Skip and show me the answer</button>
+      <button class="skip" id="pSkip" type="button">Skip</button>
       <div class="res" id="pRes" aria-live="polite"></div>
-    </div>
+    </section>
 
-    <h3><span class="n">3</span> What the engine says</h3>
-    <div class="cards locked" id="cards">
-      <div class="card"><div class="top"><span class="k">Momentum before → after</span><span class="v" id="cP"></span></div><div class="row2" id="cP2"></div><div class="x" id="cPx"></div></div>
-      <div class="card"><div class="top"><span class="k">Impulse on the car</span><span class="v" id="cJ"></span></div><div class="x" id="cJx"></div></div>
-      <div class="card"><div class="top"><span class="k">Average force · g-load</span><span class="v" id="cF"></span></div><div class="x" id="cFx"></div></div>
-      <div class="card"><div class="top"><span class="k">Energy lost</span><span class="v" id="cE"></span></div><div class="x" id="cEx"></div></div>
-      <div class="lockMsg"><span>Make a prediction first<br>(or skip) to see the numbers</span></div>
-    </div>
+    <section class="sec">
+      <h3><span class="n">3</span> Engine</h3>
+      <div class="cards locked" id="cards">
+        <div class="card"><div class="top"><span class="k">Momentum</span><span class="v" id="cP"></span></div><div class="row2" id="cP2"></div><div class="x" id="cPx"></div></div>
+        <div class="card"><div class="top"><span class="k">Impulse</span><span class="v" id="cJ"></span></div><div class="x" id="cJx"></div></div>
+        <div class="card"><div class="top"><span class="k">Force · g-load</span><span class="v" id="cF"></span></div><div class="x" id="cFx"></div></div>
+        <div class="card"><div class="top"><span class="k">Energy lost</span><span class="v" id="cE"></span></div><div class="x" id="cEx"></div></div>
+        <div class="lockMsg"><span class="glass">Predict to unlock</span></div>
+      </div>
+    </section>
 
-    <h3><span class="n">4</span> Film it</h3>
-    <button id="go" class="btnPan">▶ Render crash test with PAN</button>
-    <div class="panNote" id="goNote">PAN films a real crash-test hall with the engine's timings (about 30 s, 3 takes). We measure each take, keep the closest, and retime it so the car's speeds match the engine.</div>
-    <div class="job" id="job" hidden aria-live="polite"></div>
-    <div class="panNote" id="honest" hidden></div>
-    <table class="takes" id="takes" hidden></table>
+    <section class="sec">
+      <h3><span class="n">4</span> Film it</h3>
+      <button id="go" class="btnPan">Render with PAN</button>
+      <div class="meta" id="goNote">~30 s · 3 takes, closest one kept and retimed to the engine</div>
+      <div class="job" id="job" hidden aria-live="polite"></div>
+      <div id="honestWrap" hidden>
+        <table class="cmpT" id="honest"></table>
+        <details class="why"><summary>Takes</summary><div><table class="takes" id="takes"></table></div></details>
+      </div>
+    </section>
   </aside>
 </div>
 <script type="module" src="crash.js"></script>
