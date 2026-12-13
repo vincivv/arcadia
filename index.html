@@ -163,6 +163,24 @@
       <div class="note" id="exNote"></div>
     </div>
 
+    <h3>Explore: what if?</h3>
+    <label class="ctl">Angle <input type="range" id="gAngle" min="-30" max="30" value="0"><span class="mono" id="gAngleV">+0°</span></label>
+    <label class="ctl">Speed <input type="range" id="gSpeed" min="50" max="150" value="100"><span class="mono" id="gSpeedV">×1.00</span></label>
+    <div class="seg" id="gGrav">
+      <button data-g="9.81" class="on">Earth</button><button data-g="1.62">Moon</button>
+      <button data-g="3.71">Mars</button><button data-g="24.79">Jupiter</button>
+    </div>
+    <div class="note mono" id="gOut">Throw once to unlock the ghost.</div>
+
+    <h3>See it for real <span class="cstate" style="color:var(--pan)">PAN world model</span></h3>
+    <div class="chips" id="pObj">
+      <button data-o="same" class="on">Same ball</button><button data-o="basketball">Basketball</button><button data-o="bowling">Bowling ball</button>
+    </div>
+    <button id="btnPan" class="btnPan" disabled>▶ Render this what-if with PAN<kbd>V</kbd></button>
+    <div class="panNote" id="pNote">Throw once. Then set a what-if with the ghost above (planet, angle, speed), pick an object, and PAN films it in your room. Our physics engine decides where the ball goes; PAN makes it look real.</div>
+    <div class="job" id="pJob" hidden></div>
+    <button id="btnPanAgain" class="btnPan" style="background:#141a21;color:var(--text);border-color:var(--line)" hidden>Show the last PAN video</button>
+
     <h3>Coach <span id="coachState" class="cstate"></span></h3>
     <div id="coach" class="coach">Guess where it lands, throw, and I'll tell you what the ball did and why.</div>
     <div class="coachBtns">
@@ -186,24 +204,6 @@
       <span class="dot" style="background:var(--model)"></span><span>Model (early)</span><span id="cModel">–</span>
       <span class="dot" style="background:var(--ball)"></span><span>Real landing</span><span id="cReal">–</span>
     </div>
-
-    <h3>Ghost: what if?</h3>
-    <label class="ctl">Angle <input type="range" id="gAngle" min="-30" max="30" value="0"><span class="mono" id="gAngleV">+0°</span></label>
-    <label class="ctl">Speed <input type="range" id="gSpeed" min="50" max="150" value="100"><span class="mono" id="gSpeedV">×1.00</span></label>
-    <div class="seg" id="gGrav">
-      <button data-g="9.81" class="on">Earth</button><button data-g="1.62">Moon</button>
-      <button data-g="3.71">Mars</button><button data-g="24.79">Jupiter</button>
-    </div>
-    <div class="note mono" id="gOut">Throw once to unlock the ghost.</div>
-
-    <h3>See it for real <span class="cstate" style="color:var(--pan)">PAN world model</span></h3>
-    <div class="chips" id="pObj">
-      <button data-o="same" class="on">Same ball</button><button data-o="basketball">Basketball</button><button data-o="bowling">Bowling ball</button>
-    </div>
-    <button id="btnPan" class="btnPan" disabled>▶ Render this what-if with PAN<kbd>V</kbd></button>
-    <div class="panNote" id="pNote">Throw once. Then set a what-if with the ghost above (planet, angle, speed), pick an object, and PAN films it in your room. Our physics engine decides where the ball goes; PAN makes it look real.</div>
-    <div class="job" id="pJob" hidden></div>
-    <button id="btnPanAgain" class="btnPan" style="background:#141a21;color:var(--text);border-color:var(--line)" hidden>Show the last PAN video</button>
 
     <h3>Throws</h3>
     <div class="hist mono" id="hist"><div><span>none yet</span></div></div>
