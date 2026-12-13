@@ -259,38 +259,7 @@ def measure(video, spec):
     res['targetLeftFrame'] = bool(np.any([b is not None and (b['box'][2] >= w - edge) for b, a in zip(tgt, after) if a]))
     res['targetCutAtStart'] = bool(tgt[0] is not None and (tgt[0]['box'][2] >= w - edge or tgt[0]['box'][0] <= edge))
 
-    # score: lower is better. Timing error (s) + how far PAN's speed ratios are from the engine's + penalties
-    sc = abs(t_imp - plan)
-    parts = {'impact_s': round(abs(t_imp - plan), 3)}
-    if app is not None and app > 0.05:
-        keep_pan = (res['carAfterMps'] or 0) / app
-        keep_eng = e['v1AfterMs'] / e['v1Ms']
-        parts['carKeep'] = round(abs(keep_pan - keep_eng), 3)
-        sc += 0.6 * parts['carKeep']
-        if spec['target'].get('movable'):
-            tk_pan = (res['targetAfterMps'] or 0) / app
-            tk_eng = e['v2AfterMs'] / e['v1Ms']
-            parts['targetKeep'] = round(abs(tk_pan - tk_eng), 3)
-            sc += 0.6 * parts['targetKeep']
-        if s1 and s2 and s1 > 0:
-            parts['approachDrift'] = round(abs(s2 / s1 - 1), 3)
-            sc += 0.5 * parts['approachDrift']
-    else:
-        sc += 2
-    if not res['carVisibleAtStart']:
-        sc += 0.5; parts['carEnteredLate'] = 0.5
-    if res['carLeftFrame']:
-        sc += 0.5; parts['carLeftFrame'] = 0.5
-    if res['targetLeftFrame']:
-        sc += 0.3; parts['targetLeftFrame'] = 0.3
-    if res['targetCutAtStart']:
-        sc += 0.3; parts['targetCutAtStart'] = 0.3
-    if spec['target'].get('movable') and (res['targetAfterMps'] is None or res['targetAfterMps'] <= 0):
-        sc += 1.0; parts['targetDidNotMoveForward'] = 1.0
-    if res['carSeenFrac'] < 0.9:
-        sc += 1 - res['carSeenFrac']
-    res['score'] = round(float(sc), 3)
-    res['scoreParts'] = parts
+    res['score'], res['scoreParts'], res['lockedKmh'] = score_take(res, spec)
 
     # per-frame boxes at full resolution, gaps filled, lightly smoothed
     def series(objs):
@@ -305,6 +274,61 @@ def measure(video, spec):
     return res
 
 
+def lock_factors(spec, m):
+    """The lock's playback factors (source seconds per output second): k = output slow motion, a = before the impact,
+    b = after it. b follows the target when it can move (it carries the momentum and is the easiest to track), else
+    the car; within a factor 2 of a so the crumple still plays smoothly. One factor can't fix both cars, and a car that
+    PAN nearly stopped would otherwise ask for a huge speed-up and fling the target."""
+    e, v1, s_pan = spec['engine'], spec['engine']['v1Ms'], m.get('approachMps')
+    if not s_pan or s_pan <= 0:
+        return None
+    k = int(max(1, min(8, round(v1 / s_pan))))
+    a = (v1 / k) / s_pan
+    ta, ca, b_ideal = m.get('targetAfterMps'), m.get('carAfterMps'), None
+    if spec['target'].get('movable'):
+        if ta and ta > 0.02 and e['v2AfterMs'] > 0.1:
+            b_ideal = (e['v2AfterMs'] / k) / ta
+        elif ca and abs(ca) > 0.02 and abs(e['v1AfterMs']) > 0.3 and np.sign(ca) == np.sign(e['v1AfterMs']):
+            b_ideal = (e['v1AfterMs'] / k) / ca
+    b = a if b_ideal is None else float(np.clip(b_ideal, max(0.25, a / 2), min(4.0, a * 2)))
+    return k, a, b, b_ideal
+
+
+def score_take(res, spec):
+    """Lower is better. Judged on what the locked video will show: its speeds after the impact against the engine's
+    (in units of the impact speed), then timing and penalties. Timing weighs less: the lock retimes it anyway."""
+    e, plan, parts = spec['engine'], spec['impactPanS'], {}
+    sc = 0.4 * abs(res['impactS'] - plan); parts['impact_s'] = round(abs(res['impactS'] - plan), 3)
+    f = lock_factors(spec, res)
+    locked = None
+    if f and res['approachMps'] and res['approachMps'] > 0.05:
+        k, a, b, _ = f
+        v1 = e['v1Ms']
+        lk = lambda v: None if v is None else v * b * k
+        locked = {'approach': round(res['approachMps'] * a * k * 3.6, 1), 'carAfter': None if res['carAfterMps'] is None else round(lk(res['carAfterMps']) * 3.6, 1),
+                  'targetAfter': None if res['targetAfterMps'] is None else round(lk(res['targetAfterMps']) * 3.6, 1)}
+        parts['carAfter'] = round(min(1.5, abs((lk(res['carAfterMps']) or 0) - e['v1AfterMs']) / v1), 3)
+        sc += 2.0 * parts['carAfter']
+        if spec['target'].get('movable'):
+            parts['targetAfter'] = round(min(1.5, abs((lk(res['targetAfterMps']) or 0) - e['v2AfterMs']) / v1), 3)
+            sc += 2.0 * parts['targetAfter']
+        s1, s2 = res['approachHalvesMps']
+        if s1 and s2 and s1 > 0:
+            parts['approachDrift'] = round(abs(s2 / s1 - 1), 3)
+            sc += 0.5 * parts['approachDrift']
+    else:
+        sc += 2
+    for key, pen in (('carVisibleAtStart', 0.5), ('carLeftFrame', 0.5), ('targetLeftFrame', 0.3), ('targetCutAtStart', 0.3)):
+        bad = not res.get(key, True) if key == 'carVisibleAtStart' else res.get(key, False)
+        if bad:
+            sc += pen; parts[key if key != 'carVisibleAtStart' else 'carEnteredLate'] = pen
+    if spec['target'].get('movable') and (res['targetAfterMps'] is None or res['targetAfterMps'] <= 0):
+        sc += 1.0; parts['targetDidNotMoveForward'] = 1.0
+    if res['carSeenFrac'] < 0.9:
+        sc += 1 - res['carSeenFrac']
+    return round(float(sc), 3), parts, locked
+
+
 def warp(video, spec, m, out_video, out_tracks):
     fps = spec['fps']
     e = spec['engine']
@@ -314,27 +338,10 @@ def warp(video, spec, m, out_video, out_tracks):
     s_pan = m['approachMps']
     if not s_pan or s_pan <= 0:
         raise SystemExit('no approach speed measured')
-    # output slow-motion factor: integer, as close as possible to what PAN rendered
-    k = int(max(1, min(8, round(v1 / s_pan))))
-    a = (v1 / k) / s_pan  # source seconds per output second before the impact
+    k, a, b, b_ideal = lock_factors(spec, m)
     T_imp = m['impactS']
     T_out_imp = min(e['tImpactS'] * k, T_imp / a)  # trim the start so the impact lands on the engine's time if possible
-
-    # after the impact: move playback toward the engine's post-impact speeds (target counts double, it carries the
-    # momentum), at most a factor 2 away from the approach factor so the crumple itself still plays smoothly.
-    # Against the fixed barrier the only post-impact motion is a small rebound that PAN rarely shows: keep b = a.
-    ratios = []
     ca = m.get('carAfterMps')
-    if spec['target'].get('movable'):
-        if m.get('targetAfterMps') and m['targetAfterMps'] > 0.02 and e['v2AfterMs'] > 0.1:
-            ratios += [((e['v2AfterMs'] / k) / m['targetAfterMps'], 2.0)]
-        if ca and abs(ca) > 0.02 and abs(e['v1AfterMs']) > 0.3 and np.sign(ca) == np.sign(e['v1AfterMs']):
-            ratios += [((e['v1AfterMs'] / k) / ca, 1.0)]
-    if ratios:
-        b_ideal = float(np.exp(sum(np.log(r) * wt for r, wt in ratios) / sum(wt for _, wt in ratios)))
-        b = float(np.clip(b_ideal, max(0.25, a / 2), min(4.0, a * 2)))
-    else:
-        b_ideal, b = None, a
     T_out_end = min(T_out_imp + (T_src_end - T_imp) / b, 14.0)
     n_out = int(np.floor(T_out_end * fps)) + 1
 
@@ -397,8 +404,14 @@ def main():
         spec = json.load(open(spec_path))
         m = json.load(open(mpath))
         print(json.dumps(warp(video, spec, m, out_video, out_tracks)))
+    elif mode == 'rescore':
+        spec = json.load(open(sys.argv[2]))
+        for mp in sys.argv[3:]:
+            m = json.load(open(mp))
+            sc, parts, locked = score_take(m, spec)
+            print(json.dumps(dict(file=mp, old=m.get('score'), new=sc, lockedKmh=locked, parts=parts)))
     else:
-        raise SystemExit('mode must be measure or warp')
+        raise SystemExit('mode must be measure, warp or rescore')
 
 
 if __name__ == '__main__':

@@ -1,5 +1,6 @@
 // Tiny in-memory job runner. Each job gets a folder under jobs/<id>/ (gitignored) that the dev server serves.
 import { mkdir, writeFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -39,7 +40,15 @@ export function startJob(kind, stages, run) {
   return job;
 }
 
-export const getJob = (id) => jobs.get(id) || null;
+/** A job from this run, or a finished one saved on disk by an earlier run (so demo links survive a restart). */
+export function getJob(id) {
+  if (jobs.has(id)) return jobs.get(id);
+  if (!/^[a-z]+-[a-z0-9]+-[a-f0-9]+$/.test(String(id))) return null;
+  try {
+    const job = JSON.parse(readFileSync(`${JOBS_DIR}${id}/job.json`, 'utf8'));
+    return job.status === 'done' ? job : null;
+  } catch { return null; }
+}
 
 /** Run a Python helper; resolves with parsed JSON from its last stdout line. */
 export function runPython(script, args, { onLine } = {}) {
