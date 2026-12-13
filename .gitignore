@@ -10,3 +10,4 @@ spike/out/
 jobs/
 __pycache__/
 .claude/
+.deploy/

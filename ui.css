@@ -54,3 +54,18 @@
 .player .verdict { position: absolute; left: 12px; bottom: 12px; padding: 8px 12px; border-radius: 10px; background: rgba(7,9,12,.82);
   border: 1px solid var(--line); font-size: 12px; max-width: 46%; line-height: 1.45; backdrop-filter: blur(6px); }
 .player .verdict b { color: var(--ball); }
+
+/* Narrow screens (phones, split windows): stack the stage above the panel instead of squeezing both */
+@media (max-width: 960px) {
+  html body #app { grid-template-columns: 1fr; grid-template-rows: auto auto auto; height: auto; min-height: 100vh; }
+  html body #app { max-width: 100vw; overflow-x: hidden; }
+  html body #app > header { grid-column: 1; flex-wrap: wrap; min-width: 0; }
+  html body #app > header .sub { white-space: normal; margin-left: 0; flex-basis: 100%; }
+  html body #app > * { min-width: 0; }
+  html body #stage { height: min(75vh, calc(56.25vw + 120px)); min-height: 300px; }
+  html body #app > aside { border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
+}
+@media (max-width: 600px) {
+  html body .player .hud, html body .player .legend { display: none; }
+  html body .player .verdict { font-size: 11px; max-width: 70%; padding: 6px 8px; }
+}

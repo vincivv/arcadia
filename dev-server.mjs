@@ -18,6 +18,21 @@ const routes = {
   '/api/generate': async (b) => (await import('./server/whatif.mjs')).startGenerate(b),
   '/api/crash': async (b) => (await import('./server/crash.mjs')).startCrash(b),
 };
+// Public-link guard: PAN renders cost credits, so cap how many run at once and per hour (override in .env.local).
+const MAX_RUNNING = +(process.env.PAN_MAX_RUNNING || 2), MAX_PER_HOUR = +(process.env.PAN_JOBS_PER_HOUR || 40);
+const COACH_PER_HOUR = +(process.env.COACH_PER_HOUR || 200), MAX_BODY = 12 * 1024 * 1024;
+const started = [], coachCalls = [];
+const recent = (arr) => { const h = Date.now() - 3600e3; while (arr.length && (arr[0].t ?? arr[0]) < h) arr.shift(); return arr; };
+function panBusy() {
+  const running = started.filter((s) => getJob(s.id)?.status === 'running').length;
+  if (running >= MAX_RUNNING) return `PAN is busy with ${running} renders. Try again in about 30 seconds.`;
+  if (recent(started).length >= MAX_PER_HOUR) return 'The hourly limit for PAN renders on this demo was reached. Try again later.';
+}
+async function readBody(req) {
+  let body = '', n = 0;
+  for await (const c of req) { n += c.length; if (n > MAX_BODY) throw new Error('request too large'); body += c; }
+  return body;
+}
 const publicJob = (j) => j && ({ id: j.id, kind: j.kind, status: j.status, stage: j.stage, stages: j.stages, detail: j.detail, result: j.result, error: j.error, timings: j.timings, seconds: j.seconds ?? +((Date.now() - j.started) / 1000).toFixed(1) });
 
 const root = fileURLToPath(new URL('.', import.meta.url));
@@ -29,14 +44,18 @@ http.createServer(async (req, res) => {
   res.json = (o) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(o)); };
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/api/coach') {
-    let body = ''; for await (const c of req) body += c;
-    try { req.body = body ? JSON.parse(body) : {}; } catch { res.status(400).json({ error: 'bad json' }); return; }
+    if (recent(coachCalls).length >= COACH_PER_HOUR) return res.status(429).json({ error: 'coach limit reached, try later' });
+    coachCalls.push(Date.now());
+    let body = '';
+    try { body = await readBody(req); req.body = body ? JSON.parse(body) : {}; } catch { res.status(400).json({ error: 'bad request' }); return; }
     return coach(req, res);
   }
   if (routes[url.pathname] && req.method === 'POST') {
-    let body = ''; for await (const c of req) body += c;
+    const busy = panBusy();
+    if (busy) return res.status(429).json({ error: busy });
     try {
-      const job = await routes[url.pathname](JSON.parse(body || '{}'));
+      const job = await routes[url.pathname](JSON.parse((await readBody(req)) || '{}'));
+      started.push({ id: job.id, t: Date.now() });
       return res.json(publicJob(job));
     } catch (e) { return res.status(400).json({ error: e.message }); }
   }
