@@ -62,6 +62,12 @@ const dMed = () => median(recent.slice(-15).map((p) => p.d)) || 5;
 const targetY = () => (floorY ?? procH - 1) - dMed() / 2;
 const cm = (px) => (ppm() ? (px / ppm()) * 100 : null);
 const fmtCm = (px) => { const c = cm(Math.abs(px)); return c == null ? `${Math.round(Math.abs(px))} px` : c >= 100 ? `${(c / 100).toFixed(2)} m` : `${c.toFixed(1)} cm`; };
+// the ball's hue: the picked colour, else the middle of the hue range (green for the simulator)
+function ballHue() {
+  if (ballColor) return ballColor.h;
+  const lo = P.hMin, hi = P.hMax < P.hMin ? P.hMax + 360 : P.hMax;
+  return ((lo + hi) / 2) % 360;
+}
 // on a real camera we track nothing until the kid has clicked the ball once (other greens are everywhere)
 const needPick = () => srcKind !== 'sim' && !ballColor;
 function toast(msg, s = 2.5) { hint = msg; hintUntil = performance.now() + s * 1000; }
@@ -420,7 +426,7 @@ function roiDetect(t) {
       roiBg[q] = bgModel[b]; roiBg[q + 1] = bgModel[b + 1]; roiBg[q + 2] = bgModel[b + 2];
     }
   }
-  const blobs = detectDiffBlobs(data, sw, sh, roiBg, { diffT: 45, greenT: 10, minArea: 6, maxArea: N / 3 }, roiMask, roiStack);
+  const blobs = detectDiffBlobs(data, sw, sh, roiBg, { diffT: 45, leanT: 10, hue: ballHue(), minArea: 6, maxArea: N / 3 }, roiMask, roiStack);
   let best = null, bd = Infinity;
   for (const b of blobs) { const dd = Math.hypot(sx + b.x - c.x * f, sy + b.y - c.y * f); if (dd < R && dd < bd) { bd = dd; best = b; } }
   return best ? { t, x: (sx + best.x) / f, y: (sy + best.y) / f, d: best.d / f, diff: true } : null;
@@ -1062,7 +1068,9 @@ view.addEventListener('click', (e) => {
     const n = Math.max(1, top.length);
     const h = (Math.atan2(sy, sx) * 180 / Math.PI + 360) % 360, s = ss / n, v = sv / n;
     if (s < 0.2) { toast('That spot is not colourful. Click right on the ball.', 3); setMode(null); return; }
-    setRange('hMin', Math.round((h - 22 + 360) % 360)); setRange('hMax', Math.round((h + 22) % 360));
+    // reds, oranges and pinks sit next to skin and lips, so their hue window is narrower
+    const warm = Math.abs(((h - 10 + 540) % 360) - 180) < 40, half = warm ? 14 : 22;
+    setRange('hMin', Math.round((h - half + 360) % 360)); setRange('hMax', Math.round((h + half) % 360));
     setRange('sMin', Math.round(Math.max(15, s * 55))); setRange('vMin', Math.round(Math.max(10, v * 45)));
     lastSel = { x: p.x, y: p.y }; locked = true; ballD = null; recent = [];
     ballColor = { h, s, v }; saveBallColor();
@@ -1094,7 +1102,7 @@ $('btnIgnore').onclick = () => {
       const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < procW && yy < procH) exclude[yy * procW + xx] = 1;
     }
   }
-  $('btnIgnore').classList.add('on'); toast('Everything green right now is ignored (take the ball out of view first)');
+  $('btnIgnore').classList.add('on'); toast('Everything ball-coloured right now is ignored (take the ball out of view first)');
 };
 $('btnMask').onclick = () => { showMask = !showMask; $('btnMask').classList.toggle('on', showMask); };
 $('ctl').onclick = ctlPress;

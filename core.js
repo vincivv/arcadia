@@ -80,15 +80,18 @@ export function labelBlobs(mask, w, h, p, stack) {
 }
 
 // Background-difference detector for a region of the full-resolution frame:
-// a pixel is "ball" when it differs from the learned empty background AND leans green.
-// This still finds a pale, motion-blurred green streak on a white wall.
+// a pixel is "ball" when it differs from the learned empty background AND leans toward the ball's hue
+// (p.hue, degrees; any colour). This still finds a pale, motion-blurred streak on a white wall.
+// Lean = how far the pixel's colour points along the ball's hue, minus how far it points off it.
 export function detectDiffBlobs(data, w, h, bg, p, mask, stack) {
-  const n = w * h;
+  const n = w * h, hr = ((p.hue ?? 120) * Math.PI) / 180, ch = Math.cos(hr), sh = Math.sin(hr), K = Math.sqrt(3) / 2;
+  const T = p.leanT ?? p.greenT ?? 10;
   for (let i = 0, j = 0, q = 0; i < n; i++, j += 4, q += 3) {
     const r = data[j], g = data[j + 1], b = data[j + 2];
     const diff = Math.abs(r - bg[q]) + Math.abs(g - bg[q + 1]) + Math.abs(b - bg[q + 2]);
-    const lean = g - (r > b ? r : b);
-    mask[i] = diff > p.diffT && lean > p.greenT ? 1 : 0;
+    const ca = r - (g + b) / 2, cb = (g - b) * K;         // the pixel's colour in the chroma plane (hue = its angle)
+    const along = ca * ch + cb * sh, off = Math.abs(ca * sh - cb * ch);
+    mask[i] = diff > p.diffT && along - off > T ? 1 : 0;
   }
   return labelBlobs(mask, w, h, p, stack);
 }
