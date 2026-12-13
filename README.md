@@ -29,13 +29,14 @@ PAN gets the story right but not the physics: on its own, its Moon ball lands 45
 npm install
 pip install -r requirements.txt   # numpy, scipy, pillow (ffmpeg must be installed)
 cp env.example .env.local          # add REACTOR_API_KEY and ANTHROPIC_API_KEY
-npm start                          # http://127.0.0.1:5199
+npm start                          # http://127.0.0.1:5199 (landing; the app is /index.html)
 ```
 
 Use Chrome for the camera. Without a camera, **Throw it** falls back to a simulator, and **Imagine it** needs no camera at all.
 
 ## Files
 
+- `landing/`: the landing page, built as slides (arrow keys or Space), with real PAN clips in `landing/media/`
 - `core.js`: ball detection and throw physics (unit-tested)
 - `app.js`, `index.html`: camera, tracking, coach, ghost, and the PAN what-if panel
 - `whatif-core.js`: trajectory engine and PAN caption builder, shared by browser and server

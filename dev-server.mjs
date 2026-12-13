@@ -61,7 +61,9 @@ http.createServer(async (req, res) => {
   }
   const jm = url.pathname.match(/^\/api\/jobs\/([\w-]+)$/);
   if (jm) { const j = getJob(jm[1]); return j ? res.json(publicJob(j)) : res.status(404).json({ error: 'no such job' }); }
-  const p = normalize(join(root, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname)));
+  let rel = url.pathname === '/' ? 'landing/index.html' : decodeURIComponent(url.pathname);
+  if (rel.endsWith('/')) rel += 'index.html'; // folders serve their index page
+  const p = normalize(join(root, rel));
   if (!p.startsWith(root) || p.includes('node_modules') || /\/\./.test(p.slice(root.length - 1))) { res.statusCode = 404; res.end(); return; }
   try {
     const type = TYPES[extname(p)] || 'application/octet-stream';
