@@ -1,4 +1,4 @@
-// Local server: serves the app, the /api/coach function, and the PAN pipeline (/api/whatif, /api/generate, /api/crash, /api/jobs/:id).
+// Local server: serves the app, the /api/coach and /api/problem functions, and the PAN pipeline (/api/whatif, /api/generate, /api/crash, /api/jobs/:id).
 // Keys live in .env.local (gitignored). Run: npm start   (then open http://127.0.0.1:5199)
 import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
@@ -12,6 +12,7 @@ try {
   }
 } catch {}
 const { default: coach } = await import('./api/coach.js');
+const { default: problem } = await import('./api/problem.js');
 const { getJob } = await import('./server/jobs.mjs');
 const routes = {
   '/api/whatif': async (b) => (await import('./server/whatif.mjs')).startWhatIf(b),
@@ -43,12 +44,12 @@ http.createServer(async (req, res) => {
   res.status = (c) => { res.statusCode = c; return res; };
   res.json = (o) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(o)); };
   const url = new URL(req.url, 'http://x');
-  if (url.pathname === '/api/coach') {
+  if (url.pathname === '/api/coach' || url.pathname === '/api/problem') {
     if (recent(coachCalls).length >= COACH_PER_HOUR) return res.status(429).json({ error: 'coach limit reached, try later' });
     coachCalls.push(Date.now());
     let body = '';
     try { body = await readBody(req); req.body = body ? JSON.parse(body) : {}; } catch { res.status(400).json({ error: 'bad request' }); return; }
-    return coach(req, res);
+    return url.pathname === '/api/problem' ? problem(req, res) : coach(req, res);
   }
   if (routes[url.pathname] && req.method === 'POST') {
     const busy = panBusy();
@@ -79,4 +80,4 @@ http.createServer(async (req, res) => {
     res.setHeader('cache-control', 'no-store');
     res.end(data);
   } catch { res.statusCode = 404; res.end('not found'); }
-}).listen(PORT, '127.0.0.1', () => console.log(`Panacadabra dev server on http://127.0.0.1:${PORT}`));
+}).listen(PORT, '127.0.0.1', () => console.log(`Arcadia dev server on http://127.0.0.1:${PORT}`));

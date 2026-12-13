@@ -145,6 +145,37 @@ aside.pan-open > :not(.pside) { display: none !important; }
 .pside .note b { color: var(--text); }
 .pside .pbtns { display: flex; gap: 6px; margin-top: 10px; }
 
+/* ---------- "Generate a problem" (Claude), shared by all three tabs ---------- */
+.probPanel .probGo { width: 100%; background: var(--raised); color: var(--text); border: 1px solid var(--line2); border-radius: 8px; padding: 10px; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.probPanel .probGo:not(:disabled):hover { border-color: color-mix(in srgb, var(--ball) 55%, transparent); color: var(--ball); }
+.probPanel .probGo:disabled { opacity: .45; cursor: default; }
+.probPanel .note { font-size: 12px; color: var(--faint); margin-top: 6px; }
+.probPanel .probMsg:empty { display: none; }
+.probCard { margin-top: 10px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--r); padding: 12px; }
+.probCard[hidden] { display: none; }
+.probTitle { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--ball); font-weight: 650; }
+.probQ { font-size: 14px; line-height: 1.5; margin: 6px 0 8px; }
+.probGiven { margin: 0 0 10px; padding: 0 0 0 16px; font-size: 12px; color: var(--dim); line-height: 1.6; }
+.probForm { display: flex; gap: 6px; align-items: center; }
+.probForm input { flex: 1; min-width: 0; background: var(--bg); color: var(--text); border: 1px solid var(--line2); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 14px; }
+.probForm input:focus { outline: none; border-color: var(--model); }
+.probUnit { font-size: 12px; color: var(--dim); }
+.probCard button { background: var(--panel); color: var(--text); border: 1px solid var(--line2); border-radius: 8px; padding: 7px 12px; font-size: 12.5px; cursor: pointer; }
+.probCard button:disabled { opacity: .4; cursor: default; }
+.probFb { font-size: 13px; margin-top: 8px; min-height: 0; }
+.probFb:empty { display: none; }
+.probFb.ok { color: var(--ball); font-weight: 600; }
+.probFb.bad { color: var(--guess); }
+.probHint { font-size: 12.5px; line-height: 1.45; margin-top: 8px; padding: 8px 10px; border-left: 2px solid var(--guess); background: rgba(255,212,59,.06); border-radius: 0 6px 6px 0; }
+.probHint b { color: var(--guess); margin-right: 4px; }
+.probBtns { display: flex; gap: 6px; margin-top: 10px; }
+.probBtns button[hidden] { display: none; }
+.probSol { margin-top: 10px; font-size: 12.5px; }
+.probSol[hidden] { display: none; }
+.probSol b { color: var(--model); }
+.probSol pre { white-space: pre-wrap; font: 12.5px/1.55 ui-monospace, SF Mono, Menlo, monospace; margin: 6px 0; color: var(--text); }
+.probTake { color: var(--dim); }
+
 /* ---------- narrow screens: stack the stage above the panel ---------- */
 @media (max-width: 960px) {
   html body #app { grid-template-columns: 1fr; grid-template-rows: auto auto auto; height: auto; min-height: 100vh; max-width: 100vw; overflow-x: hidden; }

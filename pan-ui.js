@@ -73,6 +73,8 @@ export function drawObject(ctx, kind, x, y, r) {
  * A result player that covers `host` (position: relative). result = the what-if job result.
  * Shows the locked video (or PAN's raw version), the engine's arc and live numbers.
  */
+import { createProblemPanel, snapshotStack } from './problem-ui.js';
+
 export function createPlayer(host, { onClose, side = document.querySelector('#app > aside') } = {}) {
   const el = document.createElement('div');
   el.className = 'player'; el.hidden = true;
@@ -118,10 +120,26 @@ export function createPlayer(host, { onClose, side = document.querySelector('#ap
       <div class="pbtns">
         <button data-a="rate" title="Playback speed">Speed 1×</button>
         <button data-a="arc" class="on" title="Draw the engine's trajectory">Arc</button>
-        <a data-a="save" download="panacadabra-whatif.mp4"><button>Save video</button></a>
+        <a data-a="save" download="arcadia-whatif.mp4"><button>Save video</button></a>
       </div>
     </section>`;
   side?.prepend(ps);
+  // Claude writes a problem about the video on screen, from the engine's numbers
+  const prob = createProblemPanel({ mode: 'imagine', context: () => {
+    if (!R?.engine) return null;
+    const e = R.engine, v = R.verify || {};
+    return { image: snapshotStack(video, cv), facts: {
+      'what happened': 'a world model (PAN) filmed an imagined throw; the physics engine fixed the trajectory',
+      object: e.object, world: e.world, 'gravity (m/s^2)': e.g,
+      'launch speed (m/s)': e.speed, 'launch angle (deg above horizontal)': e.angleDeg,
+      'release height above floor (m)': e.releaseHeightM,
+      'peak height above release (m)': +(e.peakM - e.releaseHeightM).toFixed(2), 'peak height above floor (m)': e.peakM,
+      'flight time (s)': e.flightS, 'horizontal distance (m)': e.rangeM,
+      'same throw on Earth': `flight ${e.earth.flightS} s, distance ${e.earth.rangeM} m, peak ${e.earth.peakM} m above floor`,
+      'gravity measured in the video (m/s^2)': v.gravity ?? null,
+    } };
+  } });
+  ps.append(prob.el);
   host.appendChild(el);
   const video = el.querySelector('video'), cv = el.querySelector('canvas'), cx = cv.getContext('2d');
   const q = (a) => el.querySelector(`[data-a="${a}"]`) || ps.querySelector(`[data-a="${a}"]`);
@@ -261,11 +279,12 @@ export function createPlayer(host, { onClose, side = document.querySelector('#ap
       <text x="${pl + 115}" y="${pt}" fill="${C.guess}" font-size="9" font-family="ui-monospace,monospace">↑ ${c.vy.toFixed(1)}</text>`;
   }
   async function open(result) {
+    if (R !== result) prob.clear();
     R = result; track = null;
     try { track = await (await fetch(R.track)).json(); } catch {}
     el.hidden = false; ps.hidden = !track; side?.classList.add('pan-open'); side?.scrollTo?.(0, 0);
     q('save').href = R.video; lastPanel = -1;
-    fillStats(); video.src = R.video;
+    fillStats(); video.src = R.video; prob.setReady(!!R.engine);
     video.loop = false; video.playbackRate = rates[ri];
     video.play().catch(() => {});
     cancelAnimationFrame(raf); draw();

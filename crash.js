@@ -2,6 +2,7 @@
 // draws it; the student predicts the car's speed right after impact; PAN renders the crash test and our server
 // locks its timing to the engine. Every number on screen is the engine's; PAN supplies the picture.
 import { CARS, TARGETS, planClip, stateAt, KMH_PER_MS } from './crash-core.js';
+import { createProblemPanel, snapshotStack } from './problem-ui.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -414,8 +415,31 @@ function showResultNotes(r) {
 const vid = $('vid'), ov = $('ov'), octx = ov.getContext('2d');
 const rates = [1, 0.5, 0.25]; let ri = 0;
 const COL = { car: '#3be8ff', tgt: '#ffd43b', force: '#ff5d6c' };
+// Claude writes a problem about the crash on screen, from the engine's numbers
+const r2 = (x, d = 2) => +(+x).toFixed(d);
+const probPanel = createProblemPanel({ mode: 'crash', context: () => {
+  const r = state.result; if (!r?.engine) return null;
+  const e = r.engine, mov = e.target.movable;
+  return { image: snapshotStack(vid, ov), facts: {
+    'what happened': `a ${e.car.name} hits ${mov ? 'a ' + e.target.name.toLowerCase() : 'a fixed ' + e.target.name.toLowerCase()} head-on; PAN filmed it, the physics engine fixed the motion`,
+    'car': `${e.car.name}, mass ${e.car.massKg} kg`,
+    'target': `${e.target.name}${mov ? `, mass ${e.target.massKg} kg, free to move` : ', does not move'}`,
+    'car speed before (m/s)': r2(e.v1Ms, 1), 'car speed before (km/h)': Math.round(e.v1Ms * KMH_PER_MS),
+    'car speed after (m/s)': r2(e.v1AfterMs, 1),
+    'target speed after (m/s)': mov ? r2(e.v2AfterMs, 1) : null,
+    'contact time (s)': r2(e.contactS, 3),
+    'impulse on the car (N·s)': Math.round(e.impulseNs),
+    'average force (N)': Math.round(e.avgForceN), 'average deceleration (g)': r2(e.avgG, 1),
+    'kinetic energy lost (%)': Math.round(e.energyLostPct),
+    'crush depth (m)': mov ? null : r2(e.maxCrushM),
+  } };
+} });
+$('probSlot').replaceWith(probPanel.el);
+let probFor = null;
 function openPlayer() {
   if (!state.result || !state.tracks) return;
+  if (probFor !== state.result) { probPanel.clear(); probFor = state.result; }
+  probPanel.setReady(true);
   $('player').hidden = false; $('showVideo').hidden = false;
   pauseSim();
   const r = state.result;

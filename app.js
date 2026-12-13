@@ -3,6 +3,7 @@ import {
   landingSpread, launchParams, simulate, posAt, velAt, median, measureDisc, accelSpread, updateStaticAge,
 } from './core.js';
 import { runJob, createPlayer, drawObject, showError } from './pan-ui.js';
+import { createProblemPanel, snapshot } from './problem-ui.js';
 import { OBJECTS, WORLDS, PAN_W, PAN_H } from './whatif-core.js';
 
 const $ = (id) => document.getElementById(id);
@@ -30,7 +31,7 @@ let floorY = null, guessX = null;
 let floorSrc = null, floorHits = [], landWatch = null;
 // the ball's own color, from the P pick; remembered across reloads so other greens never get a look-in
 let ballColor = null;
-const COLOR_KEY = 'panacadabra.ball.v1';
+const COLOR_KEY = 'arcadia.ball.v1';
 let ppmCal = null;         // px per meter from ball-size calibration
 const ppmLearned = [];     // px per meter learned from previous throws (gravity = 9.81)
 let sizeSamples = [];      // ball size while it sits still: a rough scale before the first throw
@@ -284,7 +285,7 @@ let loopToken = 0;
 // A webcam shows the true view (your left is on the screen's right), which reads as mirrored.
 // Flip camera frames once, at the source, so tracking, arcs and the photo sent to PAN all agree.
 const camFlip = document.createElement('canvas'), camFlipX = camFlip.getContext('2d');
-let flipCam = localStorage.getItem('panacadabra.flipCam') !== '0';
+let flipCam = localStorage.getItem('arcadia.flipCam') !== '0';
 function camSource() {
   if (!flipCam) return video;
   camFlip.width = video.videoWidth; camFlip.height = video.videoHeight;
@@ -295,7 +296,7 @@ function pumpFlip() {
   camFlipX.setTransform(-1, 0, 0, 1, camFlip.width, 0); camFlipX.drawImage(video, 0, 0);
 }
 function setFlip(on) {
-  flipCam = on; localStorage.setItem('panacadabra.flipCam', on ? '1' : '0');
+  flipCam = on; localStorage.setItem('arcadia.flipCam', on ? '1' : '0');
   $('btnFlip').classList.toggle('on', on);
   if (srcKind === 'camera' && video.srcObject) { srcEl = camSource(); resetThrows(false); loopVideo(); }
   toast(on ? 'Camera flipped left-right.' : 'Camera not flipped.', 2.5);
@@ -629,7 +630,7 @@ function finish(reason, t) {
       raw: F.pts.map((p) => [+p.t.toFixed(4), +p.x.toFixed(1), +p.y.toFixed(1), +p.d.toFixed(1)]),
     };
     (window.__fails ||= []).push(window.__lastFail);
-    console.log('[panacadabra] no clean arc', JSON.stringify({ ...window.__lastFail, raw: undefined }));
+    console.log('[arcadia] no clean arc', JSON.stringify({ ...window.__lastFail, raw: undefined }));
     const wasAuto = autoPrev; autoPrev = null;
     // Start was pressed and this was only the wind-up / hand moving the ball: keep recording, wait for the real throw
     if (phase === 'recording' && reason !== 'manual' && recStartT != null && t - recStartT < 6 && t - F.startT < 0.7 && (retries = (retries || 0) + 1) <= 3) {
@@ -704,7 +705,7 @@ function finish(reason, t) {
   ghost.anim = 0;
   updatePanel();
   exploreReset();
-  coachThrow();
+  problemThrow();
 }
 
 let recorder = null, clipChunks = [], lastClip = null;
@@ -726,14 +727,12 @@ function startRecording() {
   phase = 'recording'; rec = []; recStartT = null; flight = null; state = 'idle'; recent = []; last = null; autoPrev = null;
   for (const r of replayBuf) if (r) r.t = -1e9;
   retries = 0; problemClear();
-  coachStop();
   if (srcKind === 'sim' && sim) { if (sim.mode !== 'rest') sim.reset(); simThrowAt = sim.t + 0.5; }
   setCtl(); updatePanel();
 }
 let autoPrev = null; // result shown before an automatic start, restored if it was not a real throw
 function autoStart(t) {
   autoPrev = { last, phase };
-  if (typeof coachStop === 'function') coachStop();
   startClip();
   phase = 'recording'; rec = recent.slice(); recStartT = t; flight = null; last = null;
   setCtl(); updatePanel();
@@ -1183,171 +1182,6 @@ function drawProgress() {
   }
 }
 
-// ---------- AI coach: sees the throw, explains it, asks a question, listens to the answer ----------
-let coachTurns = [], coachStats = null, coachImg = null, coachLast = '', coachVoice = false, coachBusy = false, coachSeq = 0;
-const coachEl = () => $('coach');
-function coachState(s) { $('coachState').textContent = s || ''; }
-function coachShow(text, you) {
-  coachEl().innerHTML = '';
-  if (you) { const y = document.createElement('span'); y.className = 'you'; y.textContent = `You: "${you}"`; coachEl().append(y, document.createElement('br')); }
-  coachEl().append(document.createTextNode(text));
-}
-// Natural voice (Kokoro, in a worker); the browser's built-in voice covers the seconds before it loads.
-let ttsWorker = null, ttsReady = false, ttsId = 0, audioCtx = null, playAt = 0, playing = [];
-function ttsInit() {
-  try {
-    ttsWorker = new Worker(new URL('./tts-worker.js', import.meta.url), { type: 'module' });
-    ttsWorker.onmessage = ({ data }) => {
-      if (data.type === 'ready') { ttsReady = true; voiceLabel(); console.log('[voice] natural voice ready on', data.device); }
-      else if (data.type === 'audio' && data.id === ttsId) playChunk(data.audio, data.sr);
-      else if (data.type === 'done' && data.id === ttsId) {
-        const left = Math.max(0, playAt - (audioCtx?.currentTime || 0));
-        setTimeout(() => { if (data.id === ttsId) coachState(''); }, left * 1000);
-      } else if (data.type === 'error') {
-        console.warn('[voice]', data.error);
-        if (!ttsReady) { ttsWorker = null; voiceLabel(); } else if (data.id === ttsId && coachLast) robotSpeak(coachLast);
-      }
-    };
-    ttsWorker.postMessage({ type: 'load' });
-  } catch (e) { console.warn('[voice] worker failed', e); ttsWorker = null; }
-}
-function playChunk(samples, sr) {
-  audioCtx ||= new AudioContext();
-  if (audioCtx.state === 'suspended') audioCtx.resume();
-  const buf = audioCtx.createBuffer(1, samples.length, sr); buf.copyToChannel(samples, 0);
-  const src = audioCtx.createBufferSource(); src.buffer = buf; src.connect(audioCtx.destination);
-  playAt = Math.max(playAt, audioCtx.currentTime + 0.05); src.start(playAt); playAt += buf.duration;
-  playing.push(src); src.onended = () => { playing = playing.filter((x) => x !== src); };
-  coachState('speaking');
-}
-function stopAudio() {
-  ttsId++; if (ttsWorker) ttsWorker.postMessage({ type: 'cancel', id: ttsId });
-  for (const s of playing) try { s.stop(); } catch {}
-  playing = []; playAt = 0;
-  if ('speechSynthesis' in window) speechSynthesis.cancel();
-}
-function robotSpeak(text) {
-  if (!('speechSynthesis' in window)) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  const v = speechSynthesis.getVoices().find((x) => /Samantha|Google US English|Karen|Daniel/.test(x.name) && /^en/.test(x.lang)) ||
-    speechSynthesis.getVoices().find((x) => /^en/.test(x.lang));
-  if (v) u.voice = v;
-  u.rate = 1.02; u.pitch = 1.05;
-  u.onstart = () => coachState('speaking'); u.onend = () => coachState('');
-  speechSynthesis.speak(u);
-}
-function speak(text) {
-  coachLast = text;
-  if (!coachVoice) return;
-  stopAudio();
-  if (ttsWorker && ttsReady) { coachState('speaking'); ttsWorker.postMessage({ type: 'speak', id: ttsId, text, voice: 'af_heart', speed: 1 }); }
-  else robotSpeak(text);
-}
-function voiceLabel() {
-  const b = $('btnVoice'); if (!b) return;
-  b.textContent = !coachVoice ? 'Voice off' : ttsReady ? 'Voice: natural' : ttsWorker ? 'Voice: loading…' : 'Voice: basic';
-}
-// browsers only allow audio after a click: unlock it on the first one
-addEventListener('pointerdown', () => { audioCtx ||= new AudioContext(); if (audioCtx.state === 'suspended') audioCtx.resume(); }, { once: true });
-function coachStop() { coachSeq++; stopAudio(); coachState(''); }
-
-function throwStats(L) {
-  const pp = ppm(), m = !!pp, conv = (px) => (m ? +(Math.abs(px) / pp).toFixed(2) : Math.round(Math.abs(px)));
-  const dir = Math.sign(L.landX - L.rel.x) || 1;
-  const gs = history.slice().reverse().filter((x) => x.guess != null).map((x) => conv(x.guess));
-  return {
-    units: m ? 'm' : 'px',
-    guessOff: L.guessX != null ? conv(L.guessX - L.landX) : null,
-    guessSide: L.guessX != null ? ((L.guessX - L.landX) * dir < 0 ? 'the guess was too short' : 'the guess was too far') : null,
-    modelOff: L.early ? conv(L.early.x - L.landX) : null, modelTau: L.early ? +L.early.tau.toFixed(2) : null,
-    range: conv(L.range), flightT: +L.flightT.toFixed(2),
-    speed: L.lpar ? +L.lpar.speed.toFixed(1) : null, angle: L.lpar ? Math.round(L.lpar.angle) : null,
-    apex: L.lpar ? +L.lpar.apexHeight.toFixed(2) : null, g: L.gMeasured ? +L.gMeasured.toFixed(1) : null,
-    history: gs,
-  };
-}
-// If the coach API is unreachable, still say something true and useful.
-function localCoach(s) {
-  const u = s.units === 'm' ? ' meters' : ' pixels';
-  let a = s.guessOff != null ? `Your guess was off by ${s.guessOff}${u}, ${s.guessSide.replace('the guess was ', '')}. ` : 'Nice throw! ';
-  if (s.angle != null) a += s.angle > 55 ? `You threw it steep, at ${s.angle} degrees, so it went high but not very far. ` :
-    s.angle < 35 ? `You threw it flat, at ${s.angle} degrees, so gravity pulled it down before it could go far. ` :
-    `${s.angle} degrees is close to 45, the angle that goes farthest. `;
-  else a += 'Gravity pulled the ball down into a curve called a parabola. ';
-  return a + 'If you threw the same way on the Moon, would it land closer or farther?';
-}
-async function coachAsk(answer) {
-  if (!coachStats) return;
-  const my = ++coachSeq; coachBusy = true; coachState(answer ? 'thinking about your answer…' : 'watching your throw…');
-  $('btnTalk').disabled = true; $('coachInput').disabled = true; $('coachSend').disabled = true;
-  let say = null;
-  try {
-    const r = await fetch('/api/coach', { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ image: coachImg, stats: coachStats, turns: coachTurns, answer, problem: problem && !problem.solved ? problem.key : null }) });
-    const j = await r.json(); say = j.say || null;
-    if (!say && j.error) console.warn('[coach]', j.error);
-  } catch (e) { console.warn('[coach] offline', e); }
-  if (my !== coachSeq) return; // a new throw started meanwhile
-  if (say && problem && /\[SOLVED\]/.test(say)) { say = say.replace(/\s*\[SOLVED\]\s*/g, ' ').trim(); problemSolved(); }
-  if (!say) say = answer ? "Good thinking! Try it with the ghost: pick the Moon and see where it lands." : localCoach(coachStats);
-  if (answer) coachTurns.push({ role: 'user', text: `The kid answered: "${answer}"` });
-  coachTurns.push({ role: 'assistant', text: say });
-  coachShow(say, answer); speak(say);
-  coachBusy = false; coachState(coachVoice ? 'speaking' : ''); $('btnTalk').disabled = !SR; $('btnSay').disabled = false;
-  $('coachInput').disabled = false; $('coachSend').disabled = false; $('btnProblem').disabled = !problemReady();
-}
-function coachThrow() {
-  const L = last; if (!L) return;
-  coachStop(); coachTurns = []; coachStats = throwStats(L); problemClear();
-  setTimeout(() => { // let the result frame (arc + markers) draw first, then send what the kid sees
-    try {
-      const c = document.createElement('canvas'), w = 640, h = Math.round(view.height * w / view.width);
-      c.width = w; c.height = h; c.getContext('2d').drawImage(view, 0, 0, w, h);
-      coachImg = c.toDataURL('image/jpeg', 0.7).split(',')[1];
-    } catch { coachImg = null; }
-    coachAsk(null);
-  }, 250);
-}
-
-// the kid answers out loud (Chrome's built-in speech recognition)
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec2 = null;
-function listen() {
-  if (!SR || coachBusy || !coachStats) return;
-  if (rec2) { rec2.stop(); return; }
-  stopAudio();
-  rec2 = new SR(); rec2.lang = 'en-US'; rec2.interimResults = true; rec2.maxAlternatives = 1;
-  const b = $('btnTalk'); b.classList.add('rec'); b.firstChild.textContent = '● Listening… '; coachState('listening');
-  let finalText = '';
-  rec2.onresult = (e) => {
-    let interim = '';
-    for (const r of e.results) (r.isFinal ? (finalText = r[0].transcript) : (interim = r[0].transcript));
-    coachState(`"${(finalText || interim).slice(0, 40)}"`);
-  };
-  rec2.onerror = (e) => { coachState(e.error === 'not-allowed' ? 'mic blocked' : ''); };
-  rec2.onend = () => {
-    rec2 = null; b.classList.remove('rec'); b.firstChild.textContent = '🎤 Answer';
-    if (finalText.trim()) coachAsk(finalText.trim()); else if (!coachBusy) coachState('');
-  };
-  rec2.start();
-}
-$('btnTalk').onclick = listen;
-$('coachForm').addEventListener('submit', (e) => { // typed answer: same path as the spoken one
-  e.preventDefault();
-  const v = $('coachInput').value.trim(); if (!v || coachBusy || !coachStats) return;
-  $('coachInput').value = ''; $('coachInput').blur(); stopAudio(); coachAsk(v);
-});
-$('btnSay').onclick = () => coachLast && speak(coachLast);
-$('btnVoice').onclick = () => {
-  coachVoice = !coachVoice; $('btnVoice').classList.toggle('on', coachVoice); voiceLabel();
-  if (!coachVoice) stopAudio();
-};
-document.addEventListener('keydown', (e) => { if (e.key === 'a' && !e.metaKey && !e.ctrlKey && e.target === document.body) listen(); });
-if ('speechSynthesis' in window) speechSynthesis.getVoices(); // warm up the fallback voice list
-// The coach answers in text only (no voice). To bring the voice back: coachVoice = true above and call ttsInit() here.
-$('btnVoice').hidden = true; $('btnSay').hidden = true;
-
 // ---------- throw explorer: scrub through the flight, see speed / height / g at any instant ----------
 const ex = { tau: 0, playing: false, p0: 0, tau0: 0 };
 const exT = () => Math.max(0.05, last?.flightT || 0.05);
@@ -1505,79 +1339,30 @@ function replayFrame(t) {
   return best && Math.abs(best.t - t) < 0.12 ? best : null;
 }
 
-// ---------- physics problems built from the kid's own throw ----------
-// The app writes the problem from the measured numbers (so they are always right); Claude only tutors.
-let problem = null;
-const r1 = (v, d = 1) => +v.toFixed(d);
-function problemReady() { return !!(last && last.lpar && ppm() && phase === 'result'); }
-function makeProblem() {
-  const L = last, pp = ppm(); if (!L || !L.lpar || !pp) return null;
-  const v0 = r1(L.lpar.speed), th = Math.round(L.lpar.angle), g = 9.8, rad = th * Math.PI / 180;
-  const vx = v0 * Math.cos(rad), vy0 = v0 * Math.sin(rad), T = L.flightT;
-  const tApex = L.lpar.tApex - L.rel.t;
-  const meas = (tau) => { const v = velAt(L.fit, L.rel.t + tau); return { speed: Math.hypot(v.vx, v.vy) / pp, vy: -v.vy / pp }; };
-  const types = [];
-  if (th >= 15 && tApex > 0.05 && tApex < T) {
-    types.push(() => ({ tau: tApex, q: 'What is the ball\'s speed at the red point, the very top of the arc?',
-      given: `launch speed ${v0} m/s, launch angle ${th} degrees`, ans: vx, unit: 'm/s',
-      method: 'At the top the vertical speed is zero, only the horizontal part is left: v0 times cos(angle). Horizontal speed never changes without air drag.',
-      measured: meas(tApex).speed }));
-    types.push(() => ({ tau: tApex, q: 'How high above the release point is the red point, the top of the arc?',
-      given: `launch speed ${v0} m/s, launch angle ${th} degrees, g = 9.8 m/s²`, ans: vy0 * vy0 / (2 * g), unit: 'm',
-      method: 'Vertical speed v0 times sin(angle) drops to zero at the top: height = (v0 sin angle) squared divided by (2 g).',
-      measured: L.lpar.apexHeight }));
-    types.push(() => ({ tau: tApex, q: 'How long after release does the ball reach the red point, the top of the arc?',
-      given: `launch speed ${v0} m/s, launch angle ${th} degrees, g = 9.8 m/s²`, ans: vy0 / g, unit: 's',
-      method: 'Vertical speed v0 sin(angle) drops by g every second until it is zero: time = v0 sin(angle) divided by g.',
-      measured: tApex }));
-  }
-  const t = Math.max(0.05, Math.round(Math.min(T * 0.85, Math.max(T * 0.6, tApex + 0.1)) * 20) / 20);
-  if (t < T) {
-    types.push(() => { const vy = vy0 - g * t; return { tau: t, q: `What is the ball's speed at the red point, ${t} s after release?`,
-      given: `launch speed ${v0} m/s, launch angle ${th} degrees, g = 9.8 m/s², time ${t} s`, ans: Math.hypot(vx, vy), unit: 'm/s',
-      method: 'Split into parts: horizontal = v0 cos(angle) stays the same; vertical = v0 sin(angle) minus g times t. Speed = square root of (horizontal squared plus vertical squared).',
-      measured: meas(t).speed }; });
-    types.push(() => { const vy = vy0 - g * t; return { tau: t, q: `How fast is the ball moving up or down at the red point, ${t} s after release? (up is positive)`,
-      given: `launch speed ${v0} m/s, launch angle ${th} degrees, g = 9.8 m/s², time ${t} s`, ans: vy, unit: 'm/s',
-      method: 'Vertical speed starts at v0 sin(angle) and gravity takes away 9.8 m/s every second: vy = v0 sin(angle) minus g times t. Negative means falling.',
-      measured: meas(t).vy }; });
-  }
-  if (!types.length) return null;
-  // don't repeat the same kind twice in a row
-  let i = Math.floor(Math.random() * types.length);
-  if (problem && types.length > 1 && i === problem.kind) i = (i + 1) % types.length;
-  const p = types[i]();
-  p.kind = i;
-  p.text = `${p.q} You know: ${p.given}. Work it out and type or say your answer, with how you got it.`;
-  p.key = { question: p.q, given: p.given, answer: `${r1(p.ans, 2)} ${p.unit}`, method: p.method, measured: `${r1(p.measured, 2)} ${p.unit}` };
-  return p;
+// ---------- "Generate a problem": Claude writes one from what is on screen (problem-ui.js) ----------
+let problem = null; // the old built-in quiz used this; the explorer still checks it
+const probPanel = createProblemPanel({ mode: 'throw', context: () => {
+  const L = last; if (!L || !L.fit) return null;
+  const pp = ppm(), m = (px) => (pp ? +(Math.abs(px) / pp).toFixed(2) : null);
+  return { image: probImg, facts: {
+    'what happened': 'a real ball thrown by the student, tracked by the camera',
+    'units': pp ? 'metres and seconds (scale calibrated)' : 'scale unknown: use only speeds/angles/times given',
+    'launch speed (m/s)': L.lpar && pp ? +L.lpar.speed.toFixed(2) : null,
+    'launch angle (deg above horizontal)': L.lpar ? Math.round(L.lpar.angle) : null,
+    'peak height above release (m)': L.lpar && pp ? +L.lpar.apexHeight.toFixed(2) : null,
+    'horizontal distance (m)': m(L.range),
+    'flight time (s)': +L.flightT.toFixed(2),
+    'gravity (m/s^2)': L.gMeasured ? `${L.gMeasured.toFixed(2)} (measured from the video)` : '9.81 (Earth, assumed)',
+    'release height above floor (m)': floorY != null && pp ? m(floorY - L.rel.y) : null,
+  } };
+} });
+$('probSlot').replaceWith(probPanel.el);
+let probImg = null;
+function problemThrow() { // a new result: grab what the student sees (frame + arc) for Claude
+  probPanel.clear(); probPanel.setReady(false); probImg = null;
+  setTimeout(() => { probImg = snapshot(view); probPanel.setReady(!!(last && last.fit)); }, 250);
 }
-function problemStart() {
-  if (!problemReady() || coachBusy) return;
-  const p = makeProblem(); if (!p) { toast('Need a longer, higher throw to make a problem from it.', 4); return; }
-  problem = p; ex.playing = false; exploreSet(p.tau);
-  document.querySelector('aside').classList.add('quiz');
-  coachStop();
-  coachTurns = [{ role: 'assistant', text: p.text }];
-  const el = coachEl(); el.innerHTML = '';
-  const h = document.createElement('span'); h.className = 'prob'; h.textContent = '📝 PROBLEM (red point)';
-  el.append(h, document.createTextNode(p.text));
-  coachLast = p.text; speak(`${p.q} You know: ${p.given.replace('m/s²', 'meters per second squared').replace(/m\/s/g, 'meters per second')}.`);
-  $('coachInput').disabled = false; $('coachSend').disabled = false; $('coachInput').placeholder = 'Your answer + how you got it…';
-  $('btnProblem').textContent = '📝 New problem';
-}
-function problemSolved() {
-  if (!problem) return;
-  problem.solved = true;
-  document.querySelector('aside').classList.remove('quiz');
-  toast(`Solved! You calculated it, the camera measured ${problem.key.measured}.`, 6);
-}
-function problemClear() {
-  problem = null; document.querySelector('aside')?.classList.remove('quiz');
-  if ($('btnProblem')) { $('btnProblem').textContent = '📝 Solve a problem about this throw'; $('btnProblem').disabled = true; }
-  if ($('coachInput')) $('coachInput').placeholder = 'Or type your answer…';
-}
-$('btnProblem').onclick = problemStart;
+function problemClear() { probPanel.clear(); probPanel.setReady(false); }
 
 
 // ---------- PAN: film the what-if in the student's own room ----------

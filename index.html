@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Panacadabra</title>
+<title>Arcadia</title>
 <link rel="stylesheet" href="ui.css">
 <style>
   :root { --aside: 340px; }
@@ -66,25 +66,8 @@
   details.more > summary + * { margin-top: 10px; }
   details.more h4 { margin: 14px 0 6px; font-size: 11.5px; font-weight: 600; color: var(--faint); }
 
-  .coach { background: var(--raised); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; font-size: 13.5px; line-height: 1.5; min-height: 44px; white-space: pre-wrap; }
-  .coach .you { color: var(--guess); display: block; margin-top: 6px; font-size: 13px; }
-  .coach .prob { color: #ff8a95; font-weight: 700; display: block; margin-bottom: 4px; }
-  .coachBtns { display: flex; gap: 6px; margin-top: 8px; }
-  .coachBtns button { flex: 1; background: var(--raised); color: var(--text); border: 1px solid var(--line2); border-radius: 8px; padding: 7px 6px; font-size: 12px; cursor: pointer; }
-  .coachBtns button:disabled { opacity: .4; cursor: default; }
-  .coachBtns button.on { color: var(--model); }
-  .coachBtns button.rec { border-color: var(--bad); color: var(--bad); }
-  .coachBtns kbd { display: none; }
   .cstate { color: var(--model); font-weight: 500; }
-  .coachForm { display: flex; gap: 6px; margin-top: 6px; }
-  .coachForm input { flex: 1; min-width: 0; background: var(--bg); color: var(--text); border: 1px solid var(--line2); border-radius: 8px; padding: 7px 9px; font: inherit; font-size: 13px; }
-  .coachForm input:focus { outline: none; border-color: var(--model); }
-  .coachForm button { background: var(--raised); color: var(--text); border: 1px solid var(--line2); border-radius: 8px; padding: 7px 12px; font-size: 12px; cursor: pointer; }
-  .coachForm :disabled { opacity: .4; cursor: default; }
-  .probBtn { width: 100%; margin-top: 8px; background: var(--raised); color: var(--text); border: 1px solid var(--line2); border-radius: 8px; padding: 8px; font-size: 12.5px; cursor: pointer; }
-  .probBtn:disabled { opacity: .4; cursor: default; }
 
-  #prog { width: 100%; height: 72px; display: block; background: var(--raised); border: 1px solid var(--line); border-radius: var(--r); }
   #exWrap[hidden] { display: none; }
   .exHead { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
   .exHead input { flex: 1; }
@@ -96,7 +79,7 @@
 <body>
 <div id="app">
   <header>
-    <a class="logo" href="/" title="Home">PANA<b>CADABRA</b></a>
+    <a class="logo" href="/" title="Home"><b>ARC</b>ADIA</a>
     <nav class="modes" aria-label="Modes"><a href="index.html" class="on" aria-current="page">Throw it</a><a href="generate.html">Imagine it</a><a href="crash.html">Crash lab</a></nav>
     <span class="grow"></span>
     <select id="source" title="Source" aria-label="Source">
@@ -185,20 +168,7 @@
       <button id="btnPanAgain" class="btn2" hidden>Show last video</button>
     </section>
 
-    <section class="sec">
-      <h3>Coach <span id="coachState" class="cstate"></span></h3>
-      <div id="coach" class="coach">Throw, and I'll explain what the ball did.</div>
-      <div class="coachBtns">
-        <button id="btnTalk" disabled title="Answer the coach out loud (A)">🎤 Answer<kbd>A</kbd></button>
-        <button id="btnSay" disabled title="Hear it again">🔊 Again</button>
-        <button id="btnVoice" class="on" title="Coach voice on/off">Voice on</button>
-      </div>
-      <form id="coachForm" class="coachForm">
-        <input id="coachInput" type="text" placeholder="Or type your answer…" autocomplete="off" maxlength="300" disabled>
-        <button id="coachSend" type="submit" disabled>Send</button>
-      </form>
-      <button id="btnProblem" class="probBtn" disabled title="Get a physics problem built from your own throw">Solve a problem about this throw</button>
-    </section>
+    <div id="probSlot"></div>
 
     <details class="more">
       <summary>History</summary>
