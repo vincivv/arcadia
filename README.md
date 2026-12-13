@@ -1,46 +1,61 @@
-# Panacadabra (prototype)
+# Panacadabra
 
-Throw a bright ball across the camera. Panacadabra tracks it, predicts where it lands while it is still in the air, then compares your guess, the model's early call and the real landing. "Ghost" re-runs the same throw with a different angle, speed or gravity (Moon, Mars, Jupiter).
+Throw a ball at your webcam and Panacadabra measures the throw. Then ask "what if I threw it on the Moon?" or "what if it were a bowling ball?" The physics engine computes the answer, and **PAN**, a world model, films that what-if in your own room.
 
-Everything runs in the browser on your Mac: no install, no upload, no AI in the math.
+PAN gets the story right but not the physics: on its own, its Moon ball lands 45–90 cm away from where real Moon gravity would put it. So we never show PAN's physics. A **physics lock** takes PAN's video, keeps everything PAN made (you, the room, the throw, the lighting), and pins the ball to the engine's trajectory. Then we re-measure the result: the locked video measures **exactly 1.62 m/s²** on the Moon.
+
+> The engine decides what happens. PAN makes it look real. The lock makes PAN obey the engine.
+
+## Three modes
+
+| Mode | What you do | What you get |
+|---|---|---|
+| **Throw it** (`index.html`) | Throw a real ball. The app tracks it, fits the arc and measures speed, angle and gravity. The coach (Claude) explains it. Set a what-if with the ghost (planet, angle, speed), pick an object, and press **Render with PAN**. | Your room and your throw, filmed under the what-if, with the computed arc and numbers drawn on top. |
+| **Imagine it** (`generate.html`) | No camera needed. Describe a place, pick an object, speed, angle and planet. The engine answers instantly. | PAN films the throw in that place, with the ball locked to the engine's answer. Then re-film the same scene with a new what-if. |
+| **Crash lab** (`crash.html`) | Pick a full-size car, its speed and what it hits. Predict the car's speed after impact. | Momentum, impulse, average force, g-load and energy lost, computed instantly. PAN films the crash test, retimed so the car's speeds match the engine. |
+
+## How a what-if is made (about 35 s)
+
+1. **Photo.** The app keeps full-resolution frames during a throw and sends the one from 0.45 s before release, mapped to PAN's 1248×704 frame. For an object swap, it paints the new object into your hand first.
+2. **Scene.** Claude describes the photo (person, ball, room, light), because PAN's timed caption must describe the first frame exactly.
+3. **Physics.** `whatif-core.js` computes the trajectory from your measured release point, speed and angle under the new gravity, with bounces. Its timings (release, top of arc, landing) become a timed caption in PAN's raw format.
+4. **Render.** FastPAN2 renders 3 versions in parallel (about 12 s).
+5. **Lock** (`server/lock.py`). For each version: track PAN's ball and find the release, then pick the best version and playback speed. Then erase PAN's ball and its floor reflection using a ball-free background, and paste PAN's own ball back on the computed path with motion blur.
+6. **Check.** Re-track the locked video, fit a parabola and report the gravity it measures.
 
 ## Run
 
 ```bash
-cd ~/IdeaProjects/panacadabra
-python3 -m http.server 5199
+npm install
+pip install -r requirements.txt   # numpy, scipy, pillow (ffmpeg must be installed)
+cp env.example .env.local          # add REACTOR_API_KEY and ANTHROPIC_API_KEY
+npm start                          # http://127.0.0.1:5199
 ```
 
-Open http://127.0.0.1:5199 in Chrome.
-
-## Use with the real ball
-
-1. Source → **Camera**. Pick the iPhone (Continuity Camera) if you can, since 60 fps beats 30 fps.
-2. Put the camera **side-on** to the throw, steady (tripod, books). The ball should fly **across** the frame, not toward the camera.
-3. **P**: click the ball. This learns its color and locks onto it.
-4. **F**: click the floor (or table edge) where it will land.
-5. Optional: **I** with the ball out of view, to ignore anything else green in the room.
-6. Optional: **C** while holding the ball still in the throw plane, so the size gives the scale and you get **measured g**. Without this, the first long throw learns the scale from gravity.
-7. **G**: click where you think it lands.
-8. Press the big **● Start** button (or Space) and throw. Recording stops by itself when the ball lands, and the result freezes on screen. Press **■ Stop** to end it yourself (if the ball flies out of frame, the landing is extrapolated). Press **↻ Next throw** to go again.
-9. **M** shows what the color mask sees. Tune hue, saturation and brightness under "Tuning" if the ball flickers.
-
-## Tested (simulator, 8 throws, 60 fps)
-
-- About 2.4 ms per frame for detection at 640×360.
-- Once the scale is known, the model's landing call 0.15–0.17 s after release was usually within 1–13 cm. It locked in 0.08–0.17 s after release.
-- First throw, with only a rough scale from the ball's size: about 30 cm off. Calibrate (C) or do one warm-up throw.
-- Launch speed was within about 0.2 m/s and angle within 2–4°. One throw in 8 was mis-tracked.
+Use Chrome for the camera. Without a camera, **Throw it** falls back to a simulator, and **Imagine it** needs no camera at all.
 
 ## Files
 
-- `core.js`: detection and physics (pure functions, unit-tested with `npm test`)
-- `app.js`: camera, simulator, tracking state machine, drawing
-- `index.html`: UI
+- `core.js`: ball detection and throw physics (unit-tested)
+- `app.js`, `index.html`: camera, tracking, coach, ghost, and the PAN what-if panel
+- `whatif-core.js`: trajectory engine and PAN caption builder, shared by browser and server
+- `pan-ui.js`, `ui.css`: job progress, the result player, and the shared look
+- `generate.html`, `generate.js`: Imagine it
+- `crash-core.js`, `crash.html`, `crash.js`, `server/crash.mjs`, `server/crash_track.py`: Crash lab
+- `server/pan.mjs`: Reactor FastPAN2 client
+- `server/whatif.mjs`: what-if jobs
+- `server/lock.py`: the physics lock
+- `server/describe.mjs`: Claude scene description
+- `dev-server.mjs`: static files, `/api/*` routes, and video with seeking
+- `spike/`: the experiments that shaped the design (PAN accuracy measurements, the first lock)
 
-## White wall + webcam blur (simulator `?sim=white`: 30 fps, ball smeared over a 1/30 s exposure)
+## Measured
 
-- Color only (plus a pale-blur pass), `?sim=white&diff=0`: 1 of 6 throws failed and one lost the ball early. Errors 0.6–6 cm on the rest.
-- With the background model (default): 10 of 10 tracked. The background step found the ball in 5–7 frames per throw where color failed. Landing call within 0.3–5.9 cm.
+| | PAN alone | Locked |
+|---|---|---|
+| Moon throw, distance from the true path (RMS) | 46–91 cm | under 1 cm |
+| Gravity measured in the video (target 1.62 m/s²) | 1.15–1.43 | 1.62 |
+| Release time vs caption | within 0.1 s | (kept) |
+| Crash, sedan into parked car at 45 km/h: car approach / car after / target after (engine 12.5 / 5.8 / 7.7 m/s) | 6.0 / 2.8 / 3.6 m/s | 12.5 / 6.0 / 7.6 m/s |
 
-How it works: while you're in READY, the app memorizes the empty scene. During a throw, if the color filter loses the ball, it looks at the full-resolution camera image around where the arc says the ball should be. Any pixel that differs from the memorized wall and leans green counts as the ball.
+Built at the IFM PAN 2 World Model Build Day, 13 December 2026.
