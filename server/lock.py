@@ -278,14 +278,18 @@ def paste(frame, crop, alpha, x, y, vx, vy, shutter=1 / 48, steps=None):
     return np.clip(out, 0, 255).astype(np.uint8)
 
 
-def erase(f, plate, p, r, model, contact_y):
+def erase(f, plate, p, r, model, contact_y, grow_diff=False):
     out = f.copy()
     # work in a window around the ball only
     R = int(4 * r + 24)
     x0, x1, y0, y1 = int(max(0, p['x'] - R)), int(min(W, p['x'] + R)), int(max(0, p['y'] - R)), int(min(H, p['y'] + R))
     if x0 < x1 and y0 < y1:
         yy, xx = np.ogrid[y0:y1, x0:x1]
-        m = (xx - p['x']) ** 2 + (yy - p['y']) ** 2 <= (1.55 * r + 3) ** 2
+        d2 = (xx - p['x']) ** 2 + (yy - p['y']) ** 2
+        m = d2 <= (1.55 * r + 3) ** 2
+        if grow_diff:  # away from the thrower: anything near the ball that is not background (edges, highlights, shadow)
+            diff = np.abs(f[y0:y1, x0:x1].astype(np.int16) - plate[y0:y1, x0:x1].astype(np.int16)).sum(-1) > 45
+            m |= diff & (d2 <= (2.2 * r + 8) ** 2)
         soft = color_mask(f[y0:y1, x0:x1], model, loose=True)
         lab, n = ndimage.label(soft)
         if n:
@@ -345,7 +349,7 @@ def analyse(path, req):
     ss = np.round(np.arange(0.4, 3.01, 0.05), 2)
     rms = [score(pts, k_rel, traj, t_end, s) for s in ss]
     s_best = float(ss[int(np.argmin(rms))])
-    info = dict(path=path, k_rel=k_rel, t_rel=round(t_rel, 3), release_how=how, release=[round(rel['x'], 1), round(rel['y'], 1)],
+    info = dict(path=path, k_rel=k_rel, t_rel=round(t_rel, 3), release_how=how, direction=direction, release=[round(rel['x'], 1), round(rel['y'], 1)],
                 ppm=round(ppm, 2), ppm_from=calibrated, floorY=round(floor_y, 1), floor_from=floor_src, r_px=round(r, 1),
                 land_s=round(t_land, 3), raw_rms_cm=round(raw_rms / ppm * 100, 1), retime=s_best,
                 retimed_rms_cm=round(min(rms) / ppm * 100, 1), seen=len(seen), frames=len(frames))
@@ -355,6 +359,7 @@ def analyse(path, req):
 def render(info, d, out_dir):
     frames, pts, traj, r, model = d['frames'], d['pts'], d['traj'], d['r'], d['model']
     k_rel, t_rel, s = info['k_rel'], info['t_rel'], info['retime']
+    rel_x, direction = info['release'][0], info['direction']
     contact_y = info['floorY'] + r
     n = len(frames)
     src_idx = [k if k <= k_rel else min(n - 1, int(round((t_rel + (k / FPS - t_rel) * s) * FPS))) for k in range(n)]
@@ -369,9 +374,15 @@ def render(info, d, out_dir):
             locked.append(f)
             continue
         out = f
-        # erase PAN's ball wherever it is (tracked or not), plus anything else ball-like that moved
-        for p in ball_blobs(f, model, np.pi * r * r):
-            out = erase(out, plate, p, r, model, contact_y)
+        # erase PAN's ball wherever it is: the tracked one, plus ball-like blobs ahead of the release point
+        # (never behind it, where the thrower is: dark hair or clothes can look like a dark ball)
+        tracked = seq_pts[k]
+        ahead = lambda b: (b['x'] - rel_x) * direction > 2.5 * r
+        cands = [b for b in ball_blobs(f, model, np.pi * r * r) if ahead(b) or (tracked and np.hypot(b['x'] - tracked['x'], b['y'] - tracked['y']) < 3 * r)]
+        if tracked and not any(np.hypot(b['x'] - tracked['x'], b['y'] - tracked['y']) < r for b in cands):
+            cands.append(tracked)
+        for p in cands:
+            out = erase(out, plate, p, r, model, contact_y, grow_diff=(p['x'] - rel_x) * direction > 4 * r)
         x, y = traj(t - t_rel)
         x2, y2 = traj(t - t_rel + 1e-3)
         vx, vy = float((x2 - x) / 1e-3), float((y2 - y) / 1e-3)

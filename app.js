@@ -1629,6 +1629,7 @@ function panUi() {
   $('btnPan').innerHTML = panBusy ? 'Rendering with PAN…' : '▶ Render this what-if with PAN<kbd>V</kbd>';
   $('btnPanAgain').hidden = !panLast || panBusy;
   const w = Object.values(WORLDS).find((x) => Math.abs(x.g - ghost.g) < 0.01)?.name || 'Earth';
+  if (!ok && last && phase === 'result' && !ppm()) $('pNote').innerHTML = 'PAN needs to know the scale of your room first: hold the ball still and press <b>C</b> (calibrate), or make one long throw.';
   if (ok && !panBusy) $('pNote').innerHTML = `PAN will film: <b>${OBJECTS[panObj].name.toLowerCase()}</b>, thrown at <b>${(last.lpar.speed * ghost.speed).toFixed(1)} m/s</b> and <b>${(last.lpar.angle + ghost.angle).toFixed(0)}°</b>, on <b>${w}</b>. About 35 s.`;
 }
 $('pObj').addEventListener('click', (e) => {

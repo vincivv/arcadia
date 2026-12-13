@@ -101,7 +101,7 @@ const cam = (range) => [{ time_range_sec: range, camera_motion: ['static'] }];
  *   { video_style, lighting, perspective_view, thrower, room, init_frame, ballLook }
  * object: OBJECTS entry (look overrides scene.ballLook when swapping). path: arc() result in PAN px.
  */
-export function throwCaption({ scene, object, path, timing, g }) {
+export function throwCaption({ scene, object, path, timing, g, direction = 1 }) {
   const S1 = '<|Subject1|>', S2 = '<|Subject2|>';
   const ball = object?.look || scene.ballLook || 'the ball';
   const heavy = object?.massKg >= 3;
@@ -115,7 +115,7 @@ export function throwCaption({ scene, object, path, timing, g }) {
   const swing = heavy ? `${S1} bends the knees, swings ${ball} back and then forward with both hands, visibly straining under its weight, and lets go`
     : `${S1} swings the arm back and then forward in one smooth underhand throw and lets go`;
   const events = [
-    { event_index: 0, time_range_sec: `0 to ${release}`, event_description: `The thrower winds up and throws ${ball} toward the right side of the room, releasing it at ${release} s.`,
+    { event_index: 0, time_range_sec: `0 to ${release}`, event_description: `The thrower winds up and throws ${ball} toward the ${direction >= 0 ? 'right' : 'left'} side of the frame, releasing it at ${release} s.`,
       camera_motion: cam(`0 to ${release}`), contained_actions: [{ time_range_sec: `0 to ${release}`, action: swing }] },
   ];
   if (land != null) {

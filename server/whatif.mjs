@@ -121,7 +121,7 @@ export function startWhatIf(body) {
     ctx.stage('Computing the physics');
     const path = arc({ x0: T.release.x, y0: T.release.y, speed: wi.speed, angleDeg: wi.angleDeg, direction, g: wi.g, ppm: T.ppm, floorY: T.floorY, e: obj.restitution });
     const timing = captionTiming(path, RELEASE_AT);
-    const caption = throwCaption({ scene, object: obj.look ? obj : null, path, timing, g: wi.g });
+    const caption = throwCaption({ scene, object: obj.look ? obj : null, path, timing, g: wi.g, direction });
     const engine = { ...engineNumbers(wi, Math.max(0, (T.floorY - T.release.y) / T.ppm)), timing };
     await writeFile(`${ctx.dir}/caption.json`, JSON.stringify(caption, null, 2));
 
