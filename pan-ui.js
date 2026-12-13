@@ -137,13 +137,39 @@ export function createPlayer(host, { onClose, side = document.querySelector('#ap
       'flight time (s)': e.flightS, 'horizontal distance (m)': e.rangeM,
       'same throw on Earth': `flight ${e.earth.flightS} s, distance ${e.earth.rangeM} m, peak ${e.earth.peakM} m above floor`,
       'gravity measured in the video (m/s^2)': v.gravity ?? null,
-    } };
+    }, checks: videoChecks() };
+  }, quiz: (on, P) => { // hide numbers on the video and mark the moment the question is about
+    quizOn = on; quizT = null;
+    if (!on || !track) return;
+    const P0 = track.path[0][0], tTop = track.apex?.[0], tLand = track.land?.[0];
+    quizT = P.moment === 'top' ? tTop : P.moment === 'landing' ? tLand : P.moment === 'release' ? P0
+      : P.moment === 'time' && P.moment_s > 0 ? Math.min(tLand ?? Infinity, P0 + P.moment_s) : null;
+    video.pause();
+    if (quizT != null) video.currentTime = quizT;
   } });
+  // what the locked video itself shows (the ball's path in it), for "you calculated X, the video measured Y"
+  function videoChecks() {
+    if (!track?.path?.length) return {};
+    const c = {}, add = (k, label, value, unit) => { if (value != null && Number.isFinite(value)) c[k] = { label, value, unit }; };
+    const P = track.path, [t0, x0, y0] = P[0], ppm = track.ppm || 200;
+    if (track.apex) {
+      add('time_to_top', 'time from release to the top', track.apex[0] - t0, 's');
+      add('peak_height', 'peak height above release', (y0 - track.apex[2]) / ppm, 'm');
+      add('speed_at_top', 'speed at the top', stateAt(track.apex[0]).speed, 'm/s');
+    }
+    if (track.land) {
+      add('flight_time', 'flight time', track.land[0] - t0, 's');
+      add('distance', 'horizontal distance', Math.abs(track.land[1] - x0) / ppm, 'm');
+    }
+    add('launch_speed', 'launch speed', stateAt(t0).speed, 'm/s');
+    add('gravity', 'gravity measured in the video', R?.verify?.gravity, 'm/s²');
+    return c;
+  }
   ps.append(prob.el);
   host.appendChild(el);
   const video = el.querySelector('video'), cv = el.querySelector('canvas'), cx = cv.getContext('2d');
   const q = (a) => el.querySelector(`[data-a="${a}"]`) || ps.querySelector(`[data-a="${a}"]`);
-  let R = null, track = null, showArc = true, raf = 0, rates = [1, 0.5, 0.25], ri = 0, rawMode = false, lastPanel = -1;
+  let R = null, track = null, showArc = true, raf = 0, rates = [1, 0.5, 0.25], ri = 0, rawMode = false, lastPanel = -1, quizOn = false, quizT = null;
 
   function fit() {
     const box = el.querySelector('.screen').getBoundingClientRect();
@@ -164,12 +190,21 @@ export function createPlayer(host, { onClose, side = document.querySelector('#ap
     cx.clearRect(0, 0, 1248, 704);
     if (!track || !showArc) return;
     drawThrow(t);
+    if (quizOn && quizT != null) { // the moment the question is about: a pulsing red point
+      const p = posAt(quizT); if (!p) return;
+      const r = 16 + 3 * Math.sin(performance.now() / 180);
+      cx.save(); cx.fillStyle = 'rgba(255,60,80,.3)'; cx.strokeStyle = '#ff3c50'; cx.lineWidth = 3.5;
+      cx.beginPath(); cx.arc(p.x, p.y, r, 0, 7); cx.fill(); cx.stroke();
+      cx.font = '800 26px ui-monospace, SF Mono, Menlo, monospace'; cx.fillStyle = '#ff3c50'; cx.fillText('?', p.x + r + 6, p.y - r + 4);
+      cx.restore();
+    }
   }
   // Same look as Throw it: the trajectory grows behind the ball (never shown ahead of it), the ball gets a white
   // outline, arrows show its velocity (sideways, up/down, total) with the speed in m/s, and a dashed line drops
   // to the floor with the height. Peak and landing get marked once the ball has been there.
   const C = { model: '#3be8ff', guess: '#ffd43b', dim: '#9aa6b2', white: '#fff' };
   function lbl(text, x, y, color, bold) {
+    if (quizOn && /\d/.test(text)) return; // quiz mode: no numbers on the video
     cx.font = `${bold ? 700 : 500} 17px ui-monospace, SF Mono, Menlo, monospace`;
     const w = cx.measureText(text).width;
     cx.fillStyle = 'rgba(7,9,12,.72)'; cx.fillRect(x - 5, y - 17, w + 10, 23);
@@ -289,7 +324,7 @@ export function createPlayer(host, { onClose, side = document.querySelector('#ap
     video.play().catch(() => {});
     cancelAnimationFrame(raf); draw();
   }
-  function close() { el.hidden = true; ps.hidden = true; side?.classList.remove('pan-open'); video.pause(); cancelAnimationFrame(raf); onClose?.(); }
+  function close() { prob.clear(); el.hidden = true; ps.hidden = true; side?.classList.remove('pan-open'); video.pause(); cancelAnimationFrame(raf); onClose?.(); }
   el.querySelector('.close').onclick = close;
   const toggle = () => { if (!video.paused) return video.pause(); if (video.ended || video.currentTime >= (video.duration || 0) - 0.05) video.currentTime = 0; video.play().catch(() => {}); };
   q('play').onclick = toggle;

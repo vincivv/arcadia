@@ -432,8 +432,39 @@ const probPanel = createProblemPanel({ mode: 'crash', context: () => {
     'average force (N)': Math.round(e.avgForceN), 'average deceleration (g)': r2(e.avgG, 1),
     'kinetic energy lost (%)': Math.round(e.energyLostPct),
     'crush depth (m)': mov ? null : r2(e.maxCrushM),
-  } };
+  }, checks: crashChecks(r) };
+}, quiz: (on, P) => { // hide numbers on the video and jump to the moment the question is about
+  crashQuiz = on;
+  const tr = state.tracks; if (!on || !tr) return;
+  const imp = tr.impactOutS, dur = vid.duration || imp + 2;
+  const tv = P.moment === 'impact' ? imp : P.moment === 'before_impact' ? Math.max(0, imp - 0.6)
+    : P.moment === 'after_impact' ? Math.min(dur - 0.05, imp + 1.5)
+    : P.moment === 'time_after_impact' ? Math.min(dur - 0.05, imp + Math.max(0, P.moment_s) * tr.slowMo) : null;
+  vid.pause(); if (tv != null) vid.currentTime = tv;
 } });
+let crashQuiz = false;
+// what the time-locked video itself shows (speeds measured from the cars in it), for "the video measured Y"
+function crashChecks(r) {
+  const e = r.engine, w = r.warp?.locked || {}, c = {}, mov = e.target.movable;
+  const add = (k, label, value, unit) => { if (value != null && Number.isFinite(value)) c[k] = { label, value, unit }; };
+  const mc = e.car.massKg, mt = e.target.massKg;
+  add('car_speed_before_ms', 'car speed before, measured in the video', w.approachMs, 'm/s');
+  add('car_speed_before_kmh', 'car speed before, measured in the video', w.approachMs != null ? w.approachMs * KMH_PER_MS : null, 'km/h');
+  add('car_speed_after_ms', 'car speed after, measured in the video', w.carAfterMs, 'm/s');
+  add('car_speed_after_kmh', 'car speed after, measured in the video', w.carAfterMs != null ? w.carAfterMs * KMH_PER_MS : null, 'km/h');
+  if (w.approachMs != null) {
+    add('car_momentum_before', 'car momentum before, from the video speed', mc * w.approachMs, 'kg·m/s');
+    add('car_ke_before_kj', 'car kinetic energy before, from the video speed', 0.5 * mc * w.approachMs ** 2 / 1000, 'kJ');
+  }
+  if (mov && w.targetAfterMs != null) {
+    add('target_speed_after_ms', 'target speed after, measured in the video', w.targetAfterMs, 'm/s');
+    add('target_speed_after_kmh', 'target speed after, measured in the video', w.targetAfterMs * KMH_PER_MS, 'km/h');
+    add('target_momentum_after', 'target momentum after, from the video speed', mt * w.targetAfterMs, 'kg·m/s');
+    add('target_ke_after_kj', 'target kinetic energy after, from the video speed', 0.5 * mt * w.targetAfterMs ** 2 / 1000, 'kJ');
+  }
+  if (w.carAfterMs != null) add('car_ke_after_kj', 'car kinetic energy after, from the video speed', 0.5 * mc * w.carAfterMs ** 2 / 1000, 'kJ');
+  return c;
+}
 $('probSlot').replaceWith(probPanel.el);
 let probFor = null;
 function openPlayer() {
@@ -453,6 +484,7 @@ function openPlayer() {
   fillCrashStats();
 }
 function closePlayer() {
+  probPanel.clear();
   $('player').hidden = true; vid.pause();
   $('cside').hidden = true; document.querySelector('#app > aside').classList.remove('pan-open');
 }
@@ -573,6 +605,7 @@ function drawOverlay() {
   ctx.clearRect(0, 0, ov.width, ov.height);
 
   const lbl = (text, x, y, color, align = 'left') => {
+    if (crashQuiz && /\d/.test(text)) return; // quiz mode: no numbers on the video
     ctx.font = '700 22px ui-monospace, SF Mono, Menlo, monospace';
     const w = ctx.measureText(text).width, x0 = align === 'right' ? x - w : x;
     ctx.fillStyle = 'rgba(7,9,12,.75)'; ctx.fillRect(x0 - 6, y - 21, w + 12, 28);

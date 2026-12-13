@@ -877,6 +877,7 @@ function marker(x, fy, color, text, sdPx, hollow) {
 }
 function ring(x, y, color) { vctx.strokeStyle = color; vctx.lineWidth = 1.5; vctx.beginPath(); vctx.arc(x * k, y * k, 7, 0, 7); vctx.stroke(); }
 function label(text, x, y, color, bold) {
+  if (problem && !problem.solved && /\d/.test(text)) return; // quiz mode: no numbers on the video
   vctx.font = `${bold ? 700 : 500} 13px ui-monospace, SF Mono, Menlo, monospace`;
   const w = vctx.measureText(text).width;
   vctx.fillStyle = 'rgba(7,9,12,.72)'; vctx.fillRect(x - 4, y - 13, w + 8, 18);
@@ -1354,8 +1355,32 @@ const probPanel = createProblemPanel({ mode: 'throw', context: () => {
     'flight time (s)': +L.flightT.toFixed(2),
     'gravity (m/s^2)': L.gMeasured ? `${L.gMeasured.toFixed(2)} (measured from the video)` : '9.81 (Earth, assumed)',
     'release height above floor (m)': floorY != null && pp ? m(floorY - L.rel.y) : null,
-  } };
+  }, checks: throwChecks(L) };
+}, quiz: (on, P) => { // hide the numbers, mark the moment the question is about with the red point
+  const L = last;
+  if (!on || !L || !L.fit) { problem = null; exploreSync(); return; }
+  const T = exT(), tApex = L.lpar ? L.lpar.tApex - L.rel.t : null;
+  const tau = P.moment === 'top' && tApex > 0 ? tApex : P.moment === 'landing' ? T : P.moment === 'release' ? 0
+    : P.moment === 'time' && P.moment_s > 0 ? Math.min(T, P.moment_s) : ex.tau;
+  problem = { tau, solved: false };
+  ex.playing = false; exploreSet(tau);
 } });
+// what the camera measured, for "you calculated X, the video measured Y"
+function throwChecks(L) {
+  const pp = ppm(), c = {}, add = (k, label, value, unit) => { if (value != null && Number.isFinite(value)) c[k] = { label, value, unit }; };
+  const tApex = L.lpar ? L.lpar.tApex - L.rel.t : null;
+  add('time_to_top', 'time from release to the top', tApex > 0 && tApex < L.flightT ? tApex : null, 's');
+  add('flight_time', 'flight time', L.flightT, 's');
+  add('launch_angle', 'launch angle', L.lpar?.angle, '°');
+  add('gravity', 'gravity measured in the video', L.gMeasured, 'm/s²');
+  if (pp) {
+    add('launch_speed', 'launch speed', L.lpar?.speed, 'm/s');
+    add('peak_height', 'peak height above release', L.lpar?.apexHeight, 'm');
+    add('distance', 'horizontal distance', Math.abs(L.range) / pp, 'm');
+    if (tApex > 0) add('speed_at_top', 'speed at the top', Math.abs(velAt(L.fit, L.lpar.tApex).vx) / pp, 'm/s');
+  }
+  return c;
+}
 $('probSlot').replaceWith(probPanel.el);
 let probImg = null;
 function problemThrow() { // a new result: grab what the student sees (frame + arc) for Claude

@@ -2,8 +2,12 @@
 // physics problem about it. The student types a number; the app checks it, gives hints one at a
 // time, and shows the worked solution. Used by Throw it, Imagine it and Crash lab.
 //
-// createProblemPanel({ mode, context }) returns { el, setReady(on), clear() }.
-// context() -> { facts: {label: value}, image?: base64 jpeg } or null when there is nothing to ask about.
+// createProblemPanel({ mode, context, quiz }) returns { el, setReady(on), clear() }.
+// context() -> { facts: {label: value}, image?: base64 jpeg, checks?: {key: {label, value, unit}} } or null.
+//   checks are what the video itself measured; Claude names the one that matches its answer, and once
+//   the student solves it the panel shows "you calculated X, the video measured Y".
+// quiz(on, problem) is called when a problem opens (on) and when it is solved, revealed or cleared (off):
+//   the page hides its numbers and jumps to problem.moment while on. body gets the class "quiz".
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -27,13 +31,14 @@ export function snapshotStack(video, overlay, w = 640) {
   } catch { return null; }
 }
 
-export function createProblemPanel({ mode, context }) {
+export function createProblemPanel({ mode, context, quiz }) {
   const el = document.createElement('section');
   el.className = 'sec probPanel';
   el.innerHTML = `
     <h3>Problem <span class="aux">written by Claude</span></h3>
     <button class="probGo" disabled>📝 Generate a problem</button>
     <div class="probMsg note"></div>
+    <div class="probQuiz note" hidden>🙈 Numbers on screen are hidden until you solve it.</div>
     <div class="probCard" hidden>
       <div class="probTitle"></div>
       <div class="probQ"></div>
@@ -52,7 +57,7 @@ export function createProblemPanel({ mode, context }) {
       <div class="probSol" hidden></div>
     </div>`;
   const $ = (s) => el.querySelector(s);
-  let P = null, hintN = 0, tries = 0, busy = false, seq = 0, ready = false;
+  let P = null, hintN = 0, tries = 0, busy = false, seq = 0, ready = false, checks = {}, quizOn = false, mine = null;
   const previous = [];
 
   function setReady(on) {
@@ -60,26 +65,43 @@ export function createProblemPanel({ mode, context }) {
     $('.probGo').disabled = !ready || busy;
     if (!ready && !P) $('.probMsg').textContent = '';
   }
+  function setQuiz(on) {
+    if (on === quizOn) return;
+    quizOn = on;
+    document.body.classList.toggle('quiz', on);
+    $('.probQuiz').hidden = !on;
+    try { quiz?.(on, P); } catch (e) { console.warn('[problem] quiz hook', e); }
+  }
+  const sig = (v) => (Math.abs(v) >= 100 ? Math.round(v) : +v.toPrecision(3));
+  function videoLine() { // compare with what the video measured, if Claude matched one and it is in the same ballpark
+    const c = checks[P.check_key]; if (!c || !Number.isFinite(c.value)) return '';
+    if (Math.abs(c.value - P.answer) > Math.max(0.25 * Math.abs(P.answer), 0.05)) return '';
+    return `<div class="probVideo">${mine != null ? `You calculated <b>${sig(mine)} ${esc(P.unit)}</b>. ` : ''}The video measured <b>${sig(c.value)} ${esc(c.unit)}</b>${c.label ? ` <span>(${esc(c.label)})</span>` : ''}.</div>`;
+  }
   function clear() {
+    setQuiz(false);
     seq++; P = null; busy = false; hintN = 0; tries = 0;
     $('.probCard').hidden = true; $('.probMsg').textContent = '';
     $('.probGo').textContent = '📝 Generate a problem'; $('.probGo').disabled = !ready;
   }
   function showSolution(solved) {
     $('.probSol').hidden = false;
-    $('.probSol').innerHTML = `<b>${solved ? 'How it works' : 'Solution'}</b><pre>${esc(P.solution)}</pre><div class="probTake">${esc(P.takeaway)}</div>`;
+    $('.probSol').innerHTML = videoLine() + `<b>${solved ? 'How it works' : 'Solution'}</b><pre>${esc(P.solution)}</pre><div class="probTake">${esc(P.takeaway)}</div>`;
     $('[data-a="sol"]').hidden = true; $('[data-a="hint"]').hidden = true;
+    setQuiz(false); // the numbers come back
   }
   async function generate() {
     if (busy || !ready) return;
     const ctx = context(); if (!ctx) { $('.probMsg').textContent = 'Nothing to ask about yet.'; return; }
+    setQuiz(false);
     const my = ++seq; busy = true;
     $('.probGo').disabled = true; $('.probGo').textContent = 'Claude is looking at your screen…';
     $('.probMsg').textContent = ''; $('.probCard').hidden = true;
     let j = null;
     try {
       const r = await fetch('/api/problem', { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ mode, facts: ctx.facts, image: ctx.image || null, previous }) });
+        body: JSON.stringify({ mode, facts: ctx.facts, image: ctx.image || null, previous,
+          checks: Object.entries(ctx.checks || {}).map(([key, c]) => ({ key, label: c.label, unit: c.unit })) }) });
       j = await r.json();
       if (!r.ok && !j.error) j.error = `server said ${r.status}`;
     } catch (e) { j = { error: 'Could not reach the server' }; }
@@ -87,7 +109,7 @@ export function createProblemPanel({ mode, context }) {
     busy = false;
     $('.probGo').disabled = !ready;
     if (!j?.problem) { $('.probGo').textContent = '📝 Generate a problem'; $('.probMsg').textContent = j?.error || 'Something went wrong. Try again.'; return; }
-    P = j.problem; previous.push(P.question); hintN = 0; tries = 0;
+    P = j.problem; previous.push(P.question); hintN = 0; tries = 0; checks = ctx.checks || {}; mine = null;
     $('.probGo').textContent = '📝 New problem';
     $('.probTitle').textContent = P.title;
     $('.probQ').textContent = P.question;
@@ -97,6 +119,7 @@ export function createProblemPanel({ mode, context }) {
     $('.probHints').innerHTML = ''; $('.probSol').hidden = true;
     $('[data-a="hint"]').hidden = false; $('[data-a="sol"]').hidden = false; $('[data-a="hint"]').disabled = !(P.hints || []).length;
     $('.probCard').hidden = false;
+    setQuiz(true);
     $('.probForm input').focus({ preventScroll: true });
   }
   function check(e) {
@@ -110,6 +133,7 @@ export function createProblemPanel({ mode, context }) {
     if (Math.abs(x - P.answer) <= tol) {
       fb.className = 'probFb ok';
       fb.textContent = `Correct: ${P.answer} ${P.unit}${tries === 1 ? ', first try!' : '.'}`;
+      mine = x;
       showSolution(true);
       return;
     }

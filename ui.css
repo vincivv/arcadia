@@ -175,6 +175,14 @@ aside.pan-open > :not(.pside) { display: none !important; }
 .probSol b { color: var(--model); }
 .probSol pre { white-space: pre-wrap; font: 12.5px/1.55 ui-monospace, SF Mono, Menlo, monospace; margin: 6px 0; color: var(--text); }
 .probTake { color: var(--dim); }
+.probQuiz[hidden] { display: none; }
+.probVideo { margin-bottom: 10px; padding: 8px 10px; border-radius: 6px; background: rgba(182,255,59,.08); border-left: 2px solid var(--ball); font-size: 13px; line-height: 1.45; }
+.probVideo b { color: var(--ball); }
+.probVideo span { color: var(--dim); }
+/* quiz mode: while a problem is open, hide every number that could give the answer away */
+body.quiz .tiles .v, body.quiz .tiles .e, body.quiz .exG text, body.quiz .pside [data-a="note"], body.quiz #xNote,
+body.quiz #exNote, body.quiz #xG, body.quiz #gOut, body.quiz #hist, body.quiz #cmp, body.quiz #sLock, body.quiz .xbars {
+  filter: blur(7px); user-select: none; transition: filter .25s; }
 
 /* ---------- narrow screens: stack the stage above the panel ---------- */
 @media (max-width: 960px) {

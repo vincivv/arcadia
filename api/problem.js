@@ -1,7 +1,8 @@
 // Problem generator: Claude looks at what is on the student's screen (a frame of their throw, the
 // PAN video or the crash) plus the measured numbers, and writes one physics problem about it.
 // The answer is a single number, so the app can check it without another call.
-// POST /api/problem { mode: 'throw'|'imagine'|'crash', facts: {...}, image?: base64 jpeg, previous?: [questions] }
+// POST /api/problem { mode: 'throw'|'imagine'|'crash', facts: {...}, image?: base64 jpeg, previous?: [questions],
+//                     checks?: [{ key, label, unit }] (what the video measured; Claude names the one matching its answer) }
 import Anthropic from '@anthropic-ai/sdk';
 
 let client = null; // created on first request; reads ANTHROPIC_API_KEY from the environment
@@ -20,12 +21,16 @@ Write ONE problem about exactly this scene:
 - "solution": the worked steps in 2 to 4 short lines, ending with the answer and unit.
 - "takeaway": one sentence on the physics idea the problem shows.
 - "tolerance_pct": how close counts as right, usually 3 (5 if rounding can drift).
-- Do not repeat any of the previous questions you are shown; pick a different quantity.`;
+- Do not repeat any of the previous questions you are shown; pick a different quantity.
+
+The app hides every other number on the screen while the student works (stats, live readouts, labels on the video), so "given" must hold everything they need.
+- "moment": where in the video the question is about, so the app can jump there and mark it: "top" (top of the arc), "landing", "release", "time" (moment_s seconds after release), "impact", "before_impact", "after_impact", "time_after_impact" (moment_s seconds after impact), or "none". Use 0 for moment_s unless the kind needs it.
+- "check_key": you also get a list of checks, quantities the video itself measured, each with a key and unit. If one is the same quantity in the same unit as your answer, put its key here, so the student can compare their result with the video. Otherwise "none".`;
 
 const SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['title', 'question', 'given', 'answer', 'unit', 'tolerance_pct', 'hints', 'solution', 'takeaway'],
+  required: ['title', 'question', 'given', 'answer', 'unit', 'tolerance_pct', 'hints', 'solution', 'takeaway', 'moment', 'moment_s', 'check_key'],
   properties: {
     title: { type: 'string', description: 'A 2 to 5 word title' },
     question: { type: 'string' },
@@ -36,16 +41,20 @@ const SCHEMA = {
     hints: { type: 'array', items: { type: 'string' } },
     solution: { type: 'string' },
     takeaway: { type: 'string' },
+    moment: { type: 'string', enum: ['top', 'landing', 'release', 'time', 'impact', 'before_impact', 'after_impact', 'time_after_impact', 'none'] },
+    moment_s: { type: 'number' },
+    check_key: { type: 'string' },
   },
 };
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') { res.status(405).json({ error: 'POST only' }); return; }
-  const { mode = 'throw', facts, image, previous = [] } = req.body || {};
+  const { mode = 'throw', facts, image, previous = [], checks = [] } = req.body || {};
   if (!facts || typeof facts !== 'object') { res.status(400).json({ error: 'missing facts' }); return; }
 
   const lines = Object.entries(facts).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${k}: ${v}`).slice(0, 40);
   const text = `Mode: ${mode}\nWhat the app knows:\n${lines.join('\n')}`
+    + (checks.length ? `\n\nChecks the video measured (key: what, unit):\n${checks.slice(0, 20).map((c) => `- ${String(c.key).slice(0, 40)}: ${String(c.label).slice(0, 120)}, ${String(c.unit).slice(0, 20)}`).join('\n')}` : '\n\nChecks: none')
     + (previous.length ? `\n\nPrevious questions (do not repeat):\n${previous.slice(-5).map((q) => `- ${String(q).slice(0, 300)}`).join('\n')}` : '');
   const content = [{ type: 'text', text }];
   if (image) content.unshift({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: image } });
