@@ -1,0 +1,56 @@
+/* Shared look for every page: tokens, the mode tabs, the job progress card and the PAN result player. */
+:root {
+  --bg: #07090c; --panel: #0e1217; --line: #1c232c; --text: #e8edf2; --dim: #7d8a98;
+  --ball: #b6ff3b; --model: #3be8ff; --guess: #ffd43b; --ghost: #b48cff; --bad: #ff5d6c; --pan: #ff9f43;
+}
+.modes { display: inline-flex; gap: 2px; padding: 3px; background: #0a0d11; border: 1px solid var(--line); border-radius: 10px; }
+.modes a { color: var(--dim); text-decoration: none; padding: 6px 12px; border-radius: 7px; font-weight: 600; font-size: 13px; white-space: nowrap; }
+.modes a:hover { color: var(--text); }
+.modes a.on { background: #18202a; color: var(--text); box-shadow: inset 0 0 0 1px #2a3542; }
+
+.btnPan { width: 100%; margin-top: 8px; background: linear-gradient(180deg, #2a1a08, #1d1206); color: var(--pan); border: 1px solid var(--pan);
+  border-radius: 9px; padding: 10px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; letter-spacing: .2px; }
+.btnPan:hover { filter: brightness(1.15); }
+.btnPan:disabled { opacity: .35; cursor: default; filter: none; }
+.chips { display: flex; gap: 4px; flex-wrap: wrap; margin: 6px 0; }
+.chips button { flex: 1 1 auto; background: #141a21; color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px;
+  font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.chips button.on { border-color: var(--pan); color: var(--pan); background: #1b140c; }
+.panNote { font-size: 12px; color: var(--dim); margin-top: 6px; line-height: 1.45; }
+.panNote b { color: var(--text); font-weight: 600; }
+
+/* job progress */
+.job { margin-top: 10px; background: #0a0e12; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 12px; }
+.job[hidden] { display: none; }
+.job ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; }
+.job li { display: flex; gap: 8px; align-items: center; color: var(--dim); }
+.job li::before { content: ''; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid #34404d; flex: none; }
+.job li.now { color: var(--text); }
+.job li.now::before { border-color: var(--pan); background: var(--pan); animation: jobPulse 1s infinite; }
+.job li.ok::before { border-color: var(--ball); background: var(--ball); }
+.job li .t { margin-left: auto; font-family: ui-monospace, monospace; font-size: 11px; }
+.job .err { color: var(--bad); margin-top: 6px; white-space: pre-wrap; }
+@keyframes jobPulse { 50% { opacity: .35; } }
+
+/* result player: covers the stage */
+.player { position: absolute; inset: 0; background: #000; display: grid; grid-template-rows: 1fr auto; z-index: 20; }
+.player[hidden] { display: none; }
+.player .screen { position: relative; display: grid; place-items: center; overflow: hidden; }
+.player video, .player canvas.overlay { position: absolute; max-width: 100%; max-height: 100%; }
+.player canvas.overlay { pointer-events: none; }
+.player .tag { position: absolute; top: 12px; left: 12px; padding: 6px 11px; border-radius: 999px; background: rgba(7,9,12,.8);
+  border: 1px solid var(--line); font-weight: 700; font-size: 13px; backdrop-filter: blur(6px); }
+.player .tag i { font-style: normal; color: var(--pan); }
+.player .close { position: absolute; top: 12px; right: 12px; background: rgba(7,9,12,.8); color: var(--text); border: 1px solid var(--line);
+  border-radius: 999px; padding: 6px 12px; font: inherit; cursor: pointer; }
+.player .hud { position: absolute; right: 12px; bottom: 12px; display: grid; grid-template-columns: auto auto; gap: 2px 14px; padding: 9px 12px;
+  background: rgba(7,9,12,.8); border: 1px solid var(--line); border-radius: 10px; font: 12px ui-monospace, monospace; backdrop-filter: blur(6px); }
+.player .hud span:nth-child(odd) { color: var(--dim); }
+.player .bar { display: flex; gap: 8px; align-items: center; padding: 8px 12px; background: var(--panel); border-top: 1px solid var(--line); flex-wrap: wrap; }
+.player .bar button { background: #141a21; color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: 6px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+.player .bar button.on { border-color: var(--pan); color: var(--pan); }
+.player .bar input[type=range] { flex: 1; min-width: 120px; accent-color: var(--pan); }
+.player .bar .mono { font-family: ui-monospace, monospace; font-size: 12px; color: var(--dim); min-width: 70px; text-align: right; }
+.player .verdict { position: absolute; left: 12px; bottom: 12px; padding: 8px 12px; border-radius: 10px; background: rgba(7,9,12,.82);
+  border: 1px solid var(--line); font-size: 12px; max-width: 46%; line-height: 1.45; backdrop-filter: blur(6px); }
+.player .verdict b { color: var(--ball); }

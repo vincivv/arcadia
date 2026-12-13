@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Panacadabra</title>
+<link rel="stylesheet" href="ui.css">
 <style>
   :root {
     --bg: #07090c; --panel: #0e1217; --line: #1c232c; --text: #e8edf2; --dim: #7d8a98;
@@ -43,6 +44,7 @@
   #ctl kbd { color: inherit; opacity: .55; border-color: currentColor; }
   @keyframes pulse { 50% { box-shadow: 0 0 0 10px rgba(255,93,108,.18), 0 8px 30px rgba(0,0,0,.5); } }
   #hint { bottom: 86px !important; }
+  @media (max-width: 1600px) { header kbd { display: none; } header select, header button { padding: 6px 8px; font-size: 12.5px; } header { gap: 6px; } }
   aside { border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 14px; }
   h3 { margin: 18px 0 8px; font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--dim); }
   h3:first-child { margin-top: 0; }
@@ -103,6 +105,8 @@
 <div id="app">
   <header>
     <div class="logo">PANA<b>CADABRA</b></div>
+    <nav class="modes"><a href="index.html" class="on">Throw it</a><a href="generate.html">Imagine it</a><a href="crash.html">Crash lab</a></nav>
+    <span class="sep"></span>
     <select id="source" title="Source">
       <option value="camera">Camera</option>
       <option value="sim">Simulated throws</option>
@@ -191,6 +195,15 @@
       <button data-g="3.71">Mars</button><button data-g="24.79">Jupiter</button>
     </div>
     <div class="note mono" id="gOut">Throw once to unlock the ghost.</div>
+
+    <h3>See it for real <span class="cstate" style="color:var(--pan)">PAN world model</span></h3>
+    <div class="chips" id="pObj">
+      <button data-o="same" class="on">Same ball</button><button data-o="basketball">Basketball</button><button data-o="bowling">Bowling ball</button>
+    </div>
+    <button id="btnPan" class="btnPan" disabled>▶ Render this what-if with PAN<kbd>V</kbd></button>
+    <div class="panNote" id="pNote">Throw once. Then set a what-if with the ghost above (planet, angle, speed), pick an object, and PAN films it in your room. Our physics engine decides where the ball goes; PAN makes it look real.</div>
+    <div class="job" id="pJob" hidden></div>
+    <button id="btnPanAgain" class="btnPan" style="background:#141a21;color:var(--text);border-color:var(--line)" hidden>Show the last PAN video</button>
 
     <h3>Throws</h3>
     <div class="hist mono" id="hist"><div><span>none yet</span></div></div>

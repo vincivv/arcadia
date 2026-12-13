@@ -2,6 +2,8 @@ import {
   G_EARTH, rgbToHsv, detectBlobs, detectDiffBlobs, fitBallistic, findBallistic, predictLanding,
   landingSpread, launchParams, simulate, posAt, velAt, median, measureDisc, accelSpread, updateStaticAge,
 } from './core.js';
+import { runJob, createPlayer, drawObject, showError } from './pan-ui.js';
+import { OBJECTS, WORLDS, PAN_W, PAN_H } from './whatif-core.js';
 
 const $ = (id) => document.getElementById(id);
 const view = $('view'), vctx = view.getContext('2d');
@@ -317,6 +319,7 @@ function frame(t) {
   if (state !== 'flight') updateBg();
   nowT = t;
   if (phase === 'recording') grabReplay(t);
+  if (phase !== 'result') grabStill(t);
   if (simThrowAt != null && sim && srcKind === 'sim' && sim.t >= simThrowAt) { simThrowAt = null; sim.throw(); }
   track(det, t);
   render(det, t);
@@ -663,7 +666,7 @@ function finish(reason, t) {
   last = {
     reason, fit, free: free.fit, seg, preds, early, landX, measured, rel, lpar, range,
     flightT: landT - rel.t, gMeasured: ppmCal ? free.fit.ay / ppmCal : null, lockTau,
-    guessX, targetY: ty, n: seg.length, seen: F.seen || seg.length, frames: F.frames || seg.length, relaxed: F.relaxed || 0, diffs: F.diffs || 0,
+    guessX, targetY: ty, pts: F.pts, n: seg.length, seen: F.seen || seg.length, frames: F.frames || seg.length, relaxed: F.relaxed || 0, diffs: F.diffs || 0,
   };
   toast(`Ball seen in ${last.seen} of ${last.frames} flight frames` + (last.diffs || last.relaxed ? ` · ${last.diffs} via background, ${last.relaxed} as pale blur` : ''), 6);
   history.unshift({
@@ -1554,3 +1557,86 @@ function problemClear() {
   if ($('coachInput')) $('coachInput').placeholder = 'Or type your answer…';
 }
 $('btnProblem').onclick = problemStart;
+
+
+// ---------- PAN: film the what-if in the student's own room ----------
+// The engine (ghost settings + the measured throw) decides the trajectory; PAN renders the scene from a photo of
+// the moment before release; the server's physics lock pins PAN's ball to the engine's trajectory.
+const stillC = document.createElement('canvas'); stillC.width = PAN_W; stillC.height = PAN_H;
+const stillX = stillC.getContext('2d');
+const stills = []; let stillLastT = -1e9;
+const panCrop = () => { // centre crop of the camera frame to PAN's 16:9 frame
+  const a = PAN_W / PAN_H;
+  return srcW / srcH > a ? { sx: (srcW - srcH * a) / 2, sy: 0, sw: srcH * a, sh: srcH } : { sx: 0, sy: (srcH - srcW / a) / 2, sw: srcW, sh: srcW / a };
+};
+function grabStill(t) { // full-resolution JPEG every 0.1 s, last 4 s (encoded off the main thread)
+  if (!srcEl || t - stillLastT < 0.1) return;
+  if (t < stillLastT) stills.length = 0;
+  stillLastT = t;
+  const c = panCrop();
+  stillX.drawImage(srcEl, c.sx, c.sy, c.sw, c.sh, 0, 0, PAN_W, PAN_H);
+  const item = { t, blob: null }; stills.push(item);
+  stillC.toBlob((b) => { item.blob = b; }, 'image/jpeg', 0.92);
+  while (stills.length > 40) stills.shift();
+}
+const toPanPx = (x, y) => { const c = panCrop(), ks = srcW / procW, s = PAN_W / c.sw; return { x: (x * ks - c.sx) * s, y: (y * ks - c.sy) * s }; };
+const panScale = () => (srcW / procW) * (PAN_W / panCrop().sw);
+let panObj = 'same', panBusy = false, panLast = null;
+const panPlayer = createPlayer($('stage'));
+const blobUrl = (b) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(b); });
+
+async function panRequest() {
+  const L = last;
+  if (!L || !L.lpar || !ppm()) throw new Error('Throw once with a known scale first (calibrate with C, or one long throw).');
+  // the photo: ~0.45 s before release, so PAN has a wind-up to animate
+  const want = L.rel.t - 0.45;
+  const pool = stills.filter((s) => s.blob && s.t <= L.rel.t - 0.15);
+  if (!pool.length) throw new Error('No camera frame from before the throw was kept. Throw again.');
+  const still = pool.reduce((a, b) => (Math.abs(b.t - want) < Math.abs(a.t - want) ? b : a));
+  const ppmPan = ppm() * panScale();
+  let frame = await blobUrl(still.blob);
+  if (panObj !== 'same') { // paint the new object into the hand, so PAN starts with it
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = frame; });
+    const c = document.createElement('canvas'); c.width = PAN_W; c.height = PAN_H;
+    const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+    const near = (L.pts || []).reduce((a, p) => (!a || Math.abs(p.t - still.t) < Math.abs(a.t - still.t) ? p : a), null) || L.rel;
+    const b = toPanPx(near.x, near.y);
+    drawObject(x, panObj, b.x, b.y, (OBJECTS[panObj].diameterM / 2) * ppmPan);
+    frame = c.toDataURL('image/jpeg', 0.92);
+  }
+  const rp = posAt(L.fit, L.rel.t), rel = toPanPx(rp.x, rp.y);
+  const world = Object.entries(WORLDS).find(([, w]) => Math.abs(w.g - ghost.g) < 0.01)?.[0] || 'earth';
+  return {
+    frame,
+    throw: { release: rel, speed: L.lpar.speed, angleDeg: L.lpar.angle, direction: L.lpar.dir, ppm: ppmPan,
+      floorY: toPanPx(0, L.targetY).y, ballM, color: { kind: 'hsv', hMin: P.hMin, hMax: P.hMax, sMin: P.sMin, vMin: P.vMin } },
+    whatif: { world, object: panObj, speed: L.lpar.speed * ghost.speed, angleDeg: L.lpar.angle + ghost.angle },
+  };
+}
+async function panRender() {
+  if (panBusy) return;
+  panBusy = true; panUi();
+  try {
+    const body = await panRequest();
+    panLast = await runJob('/api/whatif', body, $('pJob'));
+    panPlayer.open(panLast);
+  } catch (e) { showError($('pJob'), e); }
+  panBusy = false; panUi();
+}
+function panUi() {
+  const ok = !!(last && last.lpar && ppm()) && phase === 'result';
+  $('btnPan').disabled = !ok || panBusy;
+  $('btnPan').innerHTML = panBusy ? 'Rendering with PAN…' : '▶ Render this what-if with PAN<kbd>V</kbd>';
+  $('btnPanAgain').hidden = !panLast || panBusy;
+  const w = Object.values(WORLDS).find((x) => Math.abs(x.g - ghost.g) < 0.01)?.name || 'Earth';
+  if (ok && !panBusy) $('pNote').innerHTML = `PAN will film: <b>${OBJECTS[panObj].name.toLowerCase()}</b>, thrown at <b>${(last.lpar.speed * ghost.speed).toFixed(1)} m/s</b> and <b>${(last.lpar.angle + ghost.angle).toFixed(0)}°</b>, on <b>${w}</b>. About 35 s.`;
+}
+$('pObj').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  panObj = b.dataset.o; [...$('pObj').children].forEach((x) => x.classList.toggle('on', x === b)); panUi();
+});
+$('btnPan').onclick = panRender;
+$('btnPanAgain').onclick = () => panLast && panPlayer.open(panLast);
+document.addEventListener('keydown', (e) => { if (e.key === 'v' && !e.metaKey && !e.ctrlKey && e.target === document.body && !panPlayer.isOpen) panRender(); });
+setInterval(panUi, 500);
+window.__lt.panRequest = panRequest;
