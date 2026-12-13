@@ -167,35 +167,55 @@ export function throwCaption({ scene, object, path, timing, g, direction = 1 }) 
 }
 
 /** Scene for generate mode, from a place the student types (no photo). The thrower always stands at the left, facing right. */
-export function imaginedScene(place, object) {
+/** Camera distances for imagined scenes, closest first. Scale in PAN px per metre; a 1.75 m adult is ~1.75*ppm px tall. */
+export const SHOTS = [
+  { id: 'close', ppm: 210, name: 'close', person: 'about half the frame height',
+    view: 'Fixed side-on wide view at waist height, perpendicular to the throw.' },
+  { id: 'back', ppm: 150, name: 'further back', person: 'about a third of the frame height',
+    view: 'Fixed side-on wide shot from a camera set well back, at waist height, perpendicular to the throw, with plenty of open wall above the person.' },
+  { id: 'far', ppm: 110, name: 'far back', person: 'small, about a quarter of the frame height',
+    view: 'Fixed side-on very wide shot from a camera set far back across a large room, at waist height, perpendicular to the throw, with a lot of open wall above the person and open floor around them.' },
+];
+
+export function imaginedScene(place, object, shot = SHOTS[0]) {
   const ball = object?.look || OBJECTS.tennis.look;
   const room = place?.trim() || 'a bright school gym with a plain pale wall and a polished wooden floor';
   return {
     video_style: 'Realistic, natural-looking footage from a locked-off tripod camera in one uninterrupted continuous shot, like a physics demonstration recording.',
     lighting: 'Bright, even light with soft shadows.',
-    perspective_view: 'Fixed side-on wide view at waist height, perpendicular to the throw. The whole person stands at the far left of the frame; the floor runs across the bottom of the frame and the right three quarters of the frame are open space.',
-    thrower: 'An adult in a plain dark long-sleeved top and dark trousers, standing side-on at the far left of the frame, facing right.',
+    perspective_view: `${shot.view} The whole person, head to feet, is ${shot.person} and stands at the far left of the frame; the floor runs across the bottom of the frame and the right three quarters of the frame are open space.`,
+    thrower: `An adult in a plain dark long-sleeved top and dark trousers, standing side-on at the far left of the frame, facing right; their whole body, head to feet, is ${shot.person}.`,
     room: `The setting is ${room}.`,
-    init_frame: `An adult in a plain dark long-sleeved top stands side-on at the far left of the frame, facing right, holding ${ball} in one hand at waist height. The setting is ${room}; the floor runs across the bottom of the frame and the rest of the frame to the right is open and uncluttered.`,
+    init_frame: `An adult in a plain dark long-sleeved top stands side-on at the far left of the frame, facing right, holding ${ball} in one hand at waist height; their whole body, head to feet, is ${shot.person}. The setting is ${room}; the floor runs across the bottom of the frame and the rest of the frame to the right is open and uncluttered.`,
     ballLook: ball,
   };
 }
 
-/** Rough release geometry for generate mode, in PAN px (refined later by the lock from PAN's actual video). */
-/** The arc an imagined throw makes in PAN's frame. */
-export function imaginedArc(object, { speed, angleDeg, g }) {
-  const geo = imaginedGeometry(object);
+/** Release geometry for an imagined shot, in PAN px (the lock refines it from PAN's actual video). */
+export function imaginedGeometry(object, ppm = SHOTS[0].ppm) {
+  const floorY = 640;
+  const d = (object?.diameterM || 0.067) * ppm;
+  return { ppm, x0: 190, y0: floorY - 1.05 * ppm, floorY: floorY - d / 2 };
+}
+/** The arc an imagined throw makes in PAN's frame at a given camera scale. */
+export function imaginedArc(object, { speed, angleDeg, g }, ppm = SHOTS[0].ppm) {
+  const geo = imaginedGeometry(object, ppm);
   return arc({ x0: geo.x0, y0: geo.y0, speed, angleDeg, direction: 1, g, ppm: geo.ppm, floorY: geo.floorY, e: object?.restitution ?? 0.6 });
 }
-/** Will an imagined throw fit in PAN's shot? PAN sometimes frames the scene up to ~15% tighter than planned, so check at 1.15× scale. */
-export function imaginedFit(object, { speed, angleDeg, g }, safety = 1.15) {
-  const geo = imaginedGeometry(object);
+function fitAt(object, { speed, angleDeg, g }, ppm, safety) {
+  const geo = imaginedGeometry(object, ppm);
   const a = { x0: geo.x0, y0: geo.y0, speed, angleDeg, direction: 1, g, ppm: geo.ppm * safety, floorY: geo.floorY, e: object?.restitution ?? 0.6 };
   const fit = frameFit(arc(a));
   return { ...fit, best: fit.fits ? speed : maxFitSpeed(a) };
 }
-export function imaginedGeometry(object) {
-  const ppm = 210, floorY = 640;
-  const d = (object?.diameterM || 0.067) * ppm;
-  return { ppm, x0: 190, y0: floorY - 1.05 * ppm, floorY: floorY - d / 2 };
+/** Pick the closest camera that keeps the whole throw in frame. PAN sometimes frames up to ~15% tighter than asked,
+ *  so each shot is checked at 1.15x scale. If even the widest shot can't fit it, fits=false and best is the top speed there. */
+export function planShot(object, wi, safety = 1.15) {
+  for (const shot of SHOTS) {
+    const f = fitAt(object, wi, shot.ppm, safety);
+    if (f.fits) return { ...f, shot };
+  }
+  const shot = SHOTS[SHOTS.length - 1];
+  return { ...fitAt(object, wi, shot.ppm, safety), shot };
 }
+export const imaginedFit = planShot;

@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { generate, uploadBytes } from './pan.mjs';
 import { startJob, runPython, dataUrlBytes, getJob, JOBS_DIR } from './jobs.mjs';
 import { describeFrame } from './describe.mjs';
-import { WORLDS, OBJECTS, arc, captionTiming, throwCaption, imaginedScene, imaginedGeometry, imaginedFit, frameFit, maxFitSpeed, flightNumbers, PAN_W, PAN_H } from '../whatif-core.js';
+import { WORLDS, OBJECTS, arc, captionTiming, throwCaption, imaginedScene, imaginedGeometry, planShot, frameFit, maxFitSpeed, flightNumbers, PAN_W, PAN_H } from '../whatif-core.js';
 
 function tooBig(fit, best, units = 'm/s') {
   return `This throw is too big to film in one shot: the ball ${fit.tooHigh ? 'flies above the top of the frame' : 'lands outside the frame'}. Try ${best} ${units} or less.`;
@@ -143,12 +143,12 @@ export function startGenerate(body) {
   const obj = OBJECTS[wi.object];
   const seeds = [11, 23, 37].slice(0, num(body.seeds, 1, 3, 3));
   const place = String(body.place || '').slice(0, 200);
-  const geo = imaginedGeometry(obj);
-  const fit = imaginedFit(obj, wi);
-  if (!fit.fits) throw new Error(tooBig(fit, fit.best.toFixed(1)));  // refuse before spending any PAN credits
+  const fit = planShot(obj, wi);  // closest camera that keeps the whole throw in frame
+  if (!fit.fits) throw new Error(tooBig(fit, fit.best.toFixed(1)) + ' (even with the camera far back)');  // refuse before spending credits
+  const geo = imaginedGeometry(obj, fit.shot.ppm);
   return startJob('imagine', STAGES, async (ctx) => {
     ctx.stage('Reading the scene', 'writing the scene for PAN');
-    const scene = imaginedScene(place, obj);
+    const scene = imaginedScene(place, obj, fit.shot);
 
     ctx.stage('Computing the physics');
     const path = arc({ x0: geo.x0, y0: geo.y0, speed: wi.speed, angleDeg: wi.angleDeg, direction: 1, g: wi.g, ppm: geo.ppm, floorY: geo.floorY, e: obj.restitution });
@@ -160,7 +160,7 @@ export function startGenerate(body) {
     ctx.stage('Rendering with PAN');
     const gens = await renderSeeds(ctx, { caption, seconds: timing.seconds, seeds });
     // the scale comes from the ball's real size and the floor from where PAN's ball comes to rest
-    const result = await lockAndFinish(ctx, { gens, wi, color: obj.color, ballM: obj.diameterM, ppm: null, ppmHint: geo.ppm, floorY: null, direction: 1, caption, engine, scene, extra: { place } });
+    const result = await lockAndFinish(ctx, { gens, wi, color: obj.color, ballM: obj.diameterM, ppm: null, ppmHint: geo.ppm, floorY: null, direction: 1, caption, engine, scene, extra: { place, shot: fit.shot.name } });
     await copyFile(`${ctx.dir}/frame0.jpg`, `${ctx.dir}/start.jpg`).catch(() => {});
     const h0 = Math.max(0, (result.pick.floorY - result.pick.release[1]) / result.pick.ppm);
     result.engine = { ...engineNumbers(wi, h0), timing };

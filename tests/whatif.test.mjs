@@ -54,3 +54,12 @@ test('frame fit: a huge Moon throw is refused, the suggested speed fits, default
   assert.equal(imaginedFit(OBJECTS.basketball, { speed: big.best, angleDeg: 57, g: WORLDS.moon.g }).fits, true);
   assert.equal(imaginedFit(OBJECTS.tennis, { speed: 2.2, angleDeg: 45, g: WORLDS.moon.g }).fits, true);
 });
+
+test('camera distance: small throws stay close, bigger ones move the camera back', async () => {
+  const { planShot, OBJECTS, WORLDS } = await import('../whatif-core.js');
+  const at = (speed) => planShot(OBJECTS.tennis, { speed, angleDeg: 45, g: WORLDS.moon.g });
+  assert.equal(at(2.2).shot.id, 'close');
+  assert.equal(at(2.8).shot.id, 'back');
+  assert.equal(at(3.4).shot.id, 'far');
+  assert.equal(at(4.5).fits, false);
+});

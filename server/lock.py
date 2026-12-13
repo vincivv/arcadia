@@ -352,7 +352,7 @@ def analyse(path, req):
     if not ppm:
         ppm = 2 * r / req['ballM']
         calibrated = 'ball size'
-        if hint and not (hint / 1.6 <= ppm <= hint * 1.6):  # implausible for the planned shot: trust the plan
+        if hint and not (hint / 1.6 <= ppm <= hint * 2.6):  # implausible for the planned shot (PAN often frames tighter): trust the plan
             ppm, r, calibrated = float(hint), req['ballM'] * hint / 2, f'planned shot (ball measured {2 * r:.0f} px, implausible)'
     hint_k = int(round(req.get('releaseHint', 1.0) * FPS))
     direction = 1 if req.get('direction', 1) >= 0 else -1
