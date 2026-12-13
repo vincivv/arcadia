@@ -5,3 +5,8 @@ node_modules/
 *.log
 .env*
 .vercel
+spike/out/
+
+jobs/
+__pycache__/
+.claude/
