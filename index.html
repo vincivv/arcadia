@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panacadabra</title>
+<style>
+  :root {
+    --bg: #07090c; --panel: #0e1217; --line: #1c232c; --text: #e8edf2; --dim: #7d8a98;
+    --ball: #b6ff3b; --model: #3be8ff; --guess: #ffd43b; --ghost: #b48cff; --bad: #ff5d6c;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif; }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-variant-numeric: tabular-nums; }
+  #app { display: grid; grid-template-columns: 1fr 340px; grid-template-rows: auto 1fr; height: 100vh; }
+  header { grid-column: 1 / 3; display: flex; gap: 10px; align-items: center; padding: 10px 14px;
+    border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  .logo { font-weight: 800; letter-spacing: .5px; margin-right: 8px; }
+  .logo b { color: var(--ball); }
+  header select, header button, header input[type=file] { background: #141a21; color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font: inherit; cursor: pointer; }
+  header button:hover { border-color: #33404d; }
+  header button.on { border-color: var(--ball); color: var(--ball); }
+  header .sep { width: 1px; height: 24px; background: var(--line); }
+  kbd { font: 11px ui-monospace, monospace; color: var(--dim); border: 1px solid var(--line);
+    border-radius: 4px; padding: 0 4px; margin-left: 4px; }
+  #stage { position: relative; overflow: hidden; display: grid; place-items: center; background: #000; }
+  #view { max-width: 100%; max-height: 100%; display: block; cursor: crosshair; }
+  #banner { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); padding: 8px 16px;
+    border-radius: 999px; background: rgba(7,9,12,.78); border: 1px solid var(--line); backdrop-filter: blur(6px);
+    font-weight: 600; white-space: nowrap; pointer-events: none; }
+  #banner .step { color: var(--dim); font-weight: 500; margin-right: 8px; }
+  #hint { position: absolute; bottom: 12px; left: 12px; color: var(--dim); font-size: 12px;
+    background: rgba(7,9,12,.7); padding: 6px 10px; border-radius: 8px; pointer-events: none; }
+  #ctl { position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); font: 700 18px/1 -apple-system, sans-serif;
+    padding: 16px 30px; border-radius: 999px; border: 0; cursor: pointer; letter-spacing: .3px;
+    box-shadow: 0 8px 30px rgba(0,0,0,.5); transition: transform .1s, background .2s; }
+  #ctl:active { transform: translateX(-50%) scale(.97); }
+  #ctl.ready { background: var(--ball); color: #0b0f04; }
+  #ctl.recording { background: var(--bad); color: #fff; animation: pulse 1.2s infinite; }
+  #ctl.result { background: #e8edf2; color: #0b0d10; }
+  #ctl kbd { color: inherit; opacity: .55; border-color: currentColor; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 10px rgba(255,93,108,.18), 0 8px 30px rgba(0,0,0,.5); } }
+  #hint { bottom: 86px !important; }
+  aside { border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 14px; }
+  h3 { margin: 18px 0 8px; font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--dim); }
+  h3:first-child { margin-top: 0; }
+  .big { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat { background: #0a0e12; border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+  .stat .k { font-size: 11px; color: var(--dim); }
+  .stat .v { font-size: 22px; font-weight: 700; margin-top: 2px; }
+  .stat .u { font-size: 12px; color: var(--dim); font-weight: 500; margin-left: 3px; }
+  .stat.wide { grid-column: 1 / 3; }
+  .cmp { display: grid; grid-template-columns: 14px 1fr auto; gap: 6px 8px; align-items: center; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .row { display: flex; justify-content: space-between; gap: 10px; color: var(--dim); font-size: 12px; padding: 2px 0; }
+  .row b { color: var(--text); font-weight: 600; }
+  label.ctl { display: grid; grid-template-columns: 90px 1fr 52px; gap: 8px; align-items: center; font-size: 12px; color: var(--dim); margin: 6px 0; }
+  input[type=range] { width: 100%; accent-color: var(--ghost); }
+  .seg { display: flex; gap: 4px; flex-wrap: wrap; }
+  .seg button { flex: 1; background: #141a21; color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 5px 6px; font: inherit; font-size: 12px; cursor: pointer; }
+  .seg button.on { border-color: var(--ghost); color: var(--ghost); }
+  .hist { font-size: 12px; }
+  .hist div { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--line); }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; color: var(--dim); font-size: 12px; }
+  .lock { color: var(--model); font-weight: 700; }
+  .note { font-size: 12px; color: var(--dim); margin-top: 6px; }
+  .coach { background: #0a0e12; border: 1px solid var(--line); border-left: 3px solid var(--model); border-radius: 10px;
+    padding: 10px 12px; font-size: 14px; line-height: 1.45; min-height: 56px; white-space: pre-wrap; }
+  .coach .you { color: var(--guess); display: block; margin-top: 6px; font-size: 13px; }
+  .coachBtns { display: flex; gap: 6px; margin-top: 8px; }
+  .coachBtns button { flex: 1; background: #141a21; color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+    padding: 7px 6px; font: inherit; font-size: 12px; cursor: pointer; }
+  .coachBtns button:disabled { opacity: .4; cursor: default; }
+  .coachBtns button.on { border-color: var(--model); color: var(--model); }
+  .coachBtns button.rec { border-color: var(--bad); color: var(--bad); }
+  .cstate { text-transform: none; letter-spacing: 0; color: var(--model); font-weight: 500; margin-left: 6px; }
+  #prog { width: 100%; height: 84px; display: block; background: #0a0e12; border: 1px solid var(--line); border-radius: 10px; }
+  #exWrap[hidden] { display: none; }
+  .exHead { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .exHead input { flex: 1; accent-color: #fff; }
+  .exHead button { background: #141a21; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 9px; font: inherit; font-size: 12px; cursor: pointer; }
+  .exGrid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+  .exGrid div { background: #0a0e12; border: 1px solid var(--line); border-radius: 8px; padding: 5px 7px; }
+  .exGrid .k { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .04em; }
+  .exGrid .v { font-size: 15px; font-weight: 700; }
+  #exG { width: 100%; height: 120px; display: block; margin-top: 8px; background: #0a0e12; border: 1px solid var(--line); border-radius: 10px; cursor: crosshair; touch-action: none; }
+  .coachForm { display: flex; gap: 6px; margin-top: 6px; }
+  .coachForm input { flex: 1; min-width: 0; background: #0a0e12; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; font: inherit; font-size: 13px; }
+  .coachForm input:focus { outline: none; border-color: var(--model); }
+  .coachForm button { background: #141a21; color: var(--model); border: 1px solid var(--model); border-radius: 8px; padding: 7px 12px; font: inherit; font-size: 12px; cursor: pointer; }
+  .coachForm :disabled { opacity: .4; cursor: default; }
+  .probBtn { width: 100%; margin-top: 8px; background: #1a1012; color: #ff8a95; border: 1px solid var(--bad); border-radius: 8px; padding: 8px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .probBtn:disabled { opacity: .35; cursor: default; }
+  .quiz .big .v, .quiz .exGrid .v, .quiz #exG text, .quiz #exNote, .quiz #sLock { filter: blur(7px); user-select: none; }
+  .coach .prob { color: #ff8a95; font-weight: 700; display: block; margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="logo">PANA<b>CADABRA</b></div>
+    <select id="source" title="Source">
+      <option value="camera">Camera</option>
+      <option value="sim">Simulated throws</option>
+      <option value="file">Video file</option>
+    </select>
+    <select id="camera" hidden></select>
+    <input type="file" id="file" accept="video/*" hidden>
+    <span class="sep"></span>
+    <button id="btnPick">Pick ball color<kbd>P</kbd></button>
+    <button id="btnFloor">Set floor<kbd>F</kbd></button>
+    <button id="btnGuess">Guess<kbd>G</kbd></button>
+    <button id="btnCal">Calibrate size<kbd>C</kbd></button>
+    <button id="btnIgnore">Ignore static green<kbd>I</kbd></button>
+    <button id="btnMask">Show mask<kbd>M</kbd></button>
+    <button id="btnShutter" hidden title="Short exposure = less motion blur (needs more light)">Fast shutter</button>
+    <button id="btnClip" disabled title="Download the video of the last throw">Save clip</button>
+    <button id="btnReset">Reset<kbd>R</kbd></button>
+  </header>
+
+  <div id="stage">
+    <canvas id="view"></canvas>
+    <div id="banner"><span class="step">1</span>Make a guess, then throw</div>
+    <div id="hint"></div>
+    <button id="ctl" class="ready">● Start <kbd>Space</kbd></button>
+  </div>
+
+  <aside>
+    <h3 id="statsTitle">Last throw</h3>
+    <div class="big">
+      <div class="stat"><div class="k">Launch speed</div><div class="v mono" id="sSpeed">–</div></div>
+      <div class="stat"><div class="k">Launch angle</div><div class="v mono" id="sAngle">–</div></div>
+      <div class="stat"><div class="k">Peak height</div><div class="v mono" id="sApex">–</div></div>
+      <div class="stat"><div class="k">Distance</div><div class="v mono" id="sRange">–</div></div>
+      <div class="stat"><div class="k">Flight time</div><div class="v mono" id="sTime">–</div></div>
+      <div class="stat"><div class="k" id="sGk">Gravity</div><div class="v mono" id="sG">–</div></div>
+      <div class="stat wide"><div class="k">Model prediction</div><div class="v mono" id="sLock" style="font-size:16px">–</div></div>
+    </div>
+
+    <div id="exWrap" hidden>
+      <h3>Explore the throw <span class="cstate" style="color:var(--dim)">drag the graph or click the arc</span></h3>
+      <div class="exHead">
+        <button id="exPlay" title="Replay the real throw in slow motion">▶ Replay</button>
+        <input type="range" id="exT" min="0" max="1000" value="0">
+      </div>
+      <div class="exGrid mono">
+        <div><div class="k">Time</div><div class="v" id="exTime">–</div></div>
+        <div><div class="k">Speed</div><div class="v" id="exSpd" style="color:#fff">–</div></div>
+        <div><div class="k">Height</div><div class="v" id="exH">–</div></div>
+        <div><div class="k">→ sideways</div><div class="v" id="exVx" style="color:var(--model)">–</div></div>
+        <div><div class="k">↑ up/down</div><div class="v" id="exVy" style="color:var(--guess)">–</div></div>
+        <div><div class="k" id="exGk">Gravity</div><div class="v" id="exGv" style="color:var(--bad)">–</div></div>
+      </div>
+      <svg id="exG" viewBox="0 0 300 120" preserveAspectRatio="none"></svg>
+      <div class="note" id="exNote"></div>
+    </div>
+
+    <h3>Coach <span id="coachState" class="cstate"></span></h3>
+    <div id="coach" class="coach">Guess where it lands, throw, and I'll tell you what the ball did and why.</div>
+    <div class="coachBtns">
+      <button id="btnTalk" disabled title="Answer the coach out loud">🎤 Answer<kbd>A</kbd></button>
+      <button id="btnSay" disabled title="Hear it again">🔊 Again</button>
+      <button id="btnVoice" class="on" title="Coach voice on/off">Voice on</button>
+    </div>
+    <button id="btnProblem" class="probBtn" disabled title="Get a physics problem built from your own throw">📝 Solve a problem about this throw</button>
+    <form id="coachForm" class="coachForm">
+      <input id="coachInput" type="text" placeholder="Or type your answer…" autocomplete="off" maxlength="300" disabled>
+      <button id="coachSend" type="submit" disabled>Send</button>
+    </form>
+
+    <h3>Your guesses</h3>
+    <svg id="prog" viewBox="0 0 300 84" preserveAspectRatio="none"></svg>
+    <div class="note" id="progTxt">Place a guess (G) before each throw to see yourself improve.</div>
+
+    <h3>Guess vs model vs real</h3>
+    <div class="cmp mono" id="cmp">
+      <span class="dot" style="background:var(--guess)"></span><span>Your guess</span><span id="cGuess">–</span>
+      <span class="dot" style="background:var(--model)"></span><span>Model (early)</span><span id="cModel">–</span>
+      <span class="dot" style="background:var(--ball)"></span><span>Real landing</span><span id="cReal">–</span>
+    </div>
+
+    <h3>Ghost: what if?</h3>
+    <label class="ctl">Angle <input type="range" id="gAngle" min="-30" max="30" value="0"><span class="mono" id="gAngleV">+0°</span></label>
+    <label class="ctl">Speed <input type="range" id="gSpeed" min="50" max="150" value="100"><span class="mono" id="gSpeedV">×1.00</span></label>
+    <div class="seg" id="gGrav">
+      <button data-g="9.81" class="on">Earth</button><button data-g="1.62">Moon</button>
+      <button data-g="3.71">Mars</button><button data-g="24.79">Jupiter</button>
+    </div>
+    <div class="note mono" id="gOut">Throw once to unlock the ghost.</div>
+
+    <h3>Throws</h3>
+    <div class="hist mono" id="hist"><div><span>none yet</span></div></div>
+
+    <details>
+      <summary>Tuning &amp; diagnostics</summary>
+      <label class="ctl">Hue min <input type="range" id="hMin" min="0" max="360" value="65"><span class="mono" id="hMinV"></span></label>
+      <label class="ctl">Hue max <input type="range" id="hMax" min="0" max="360" value="160"><span class="mono" id="hMaxV"></span></label>
+      <label class="ctl">Sat min <input type="range" id="sMin" min="0" max="100" value="22"><span class="mono" id="sMinV"></span></label>
+      <label class="ctl">Bright min <input type="range" id="vMin" min="0" max="100" value="18"><span class="mono" id="vMinV"></span></label>
+      <label class="ctl">Start speed <input type="range" id="startSpd" min="50" max="1500" value="300"><span class="mono" id="startSpdV"></span></label>
+      <label class="ctl">Ball (cm) <input type="range" id="ballCm" min="2" max="25" step="0.5" value="4.5"><span class="mono" id="ballCmV"></span></label>
+      <div class="row">Frame rate <b class="mono" id="dFps">–</b></div>
+      <div class="row">Processing <b class="mono" id="dProc">–</b></div>
+      <div class="row">Detect time <b class="mono" id="dMs">–</b></div>
+      <div class="row">Ball size <b class="mono" id="dBall">–</b></div>
+      <div class="row">Scale <b class="mono" id="dScale">unknown</b></div>
+      <div class="row">Fit points / RMS <b class="mono" id="dFit">–</b></div>
+      <div class="row">State <b class="mono" id="dState">–</b></div>
+    </details>
+  </aside>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

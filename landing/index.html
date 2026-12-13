@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panacadabra · your throw is the physics problem</title>
+<meta name="description" content="Throw a real ball at any laptop camera. Panacadabra measures it live, turns it into a physics problem, and an AI tutor coaches you to the answer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Pixelify+Sans:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f3f0e8; --bg2: #ebe7dd; --panel: #fbfaf6; --ink: #0d0d0c; --mute: #4f4c45; --dim: #8c887e; --line: #cfc9bc;
+  --hot: #ff4a14; --hot-ink: #d23a06; --lime: #c6f432; --ok: #237a1c; --cyan: #0e8fa8;
+  --pixel: "Pixelify Sans", ui-monospace, monospace; --mono: "JetBrains Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { background: var(--bg); color: var(--ink); font-family: Inter, ui-sans-serif, system-ui, sans-serif; overflow-x: hidden;
+  background-image: linear-gradient(to right, rgba(13,13,12,.07) 1px, transparent 1px), linear-gradient(to bottom, rgba(13,13,12,.07) 1px, transparent 1px);
+  background-size: 24px 24px; }
+::selection { background: var(--hot); color: #000; }
+a { color: inherit; text-decoration: none; }
+.grain { pointer-events: none; position: fixed; inset: -50%; z-index: 0; opacity: .07; mix-blend-mode: multiply; animation: grain .9s steps(6) infinite;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1.4 -0.3'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
+@keyframes grain { 0%{transform:translate(0,0)} 20%{transform:translate(-3%,2%)} 40%{transform:translate(2%,-4%)} 60%{transform:translate(-4%,-1%)} 80%{transform:translate(3%,3%)} 100%{transform:translate(0,0)} }
+.pixel { font-family: var(--pixel); letter-spacing: -.01em; }
+.silk { font-family: var(--mono); font-weight: 500; letter-spacing: .08em; text-transform: uppercase; }
+.num { font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.035em; }
+.checker { background-image: conic-gradient(currentColor 25%, transparent 0 50%, currentColor 0 75%, transparent 0); background-size: 4px 4px; }
+.dots { background-image: radial-gradient(currentColor .9px, transparent 1.1px); background-size: 4px 4px; }
+.blink { animation: blink 1s steps(1) infinite; } @keyframes blink { 50% { opacity: 0; } }
+.wrap { max-width: 1152px; margin: 0 auto; padding: 0 32px; position: relative; z-index: 1; }
+.card { background: var(--panel); border: 1px solid var(--line); }
+.hl { background: var(--lime); padding: 0 4px; }
+
+header { position: sticky; top: 0; z-index: 50; border-bottom: 2px solid var(--ink); background: rgba(243,240,232,.9); backdrop-filter: blur(10px); }
+header .wrap { display: flex; align-items: center; gap: 24px; height: 56px; }
+.brand { display: flex; align-items: center; gap: 10px; font-family: var(--pixel); font-size: 19px; font-weight: 600; }
+nav { margin-left: auto; display: flex; gap: 28px; font-size: 14px; font-weight: 500; color: var(--mute); }
+nav a:hover { color: var(--ink); }
+.cta { display: inline-flex; align-items: center; gap: 10px; height: 58px; padding: 0 22px; background: var(--hot); color: #fff; font-family: var(--pixel); font-weight: 600; font-size: 20px;
+  border: 2px solid var(--ink); box-shadow: 5px 5px 0 0 var(--ink); transition: transform 120ms steps(2), box-shadow 120ms steps(2); }
+.cta:hover { transform: translate(2px,2px); box-shadow: 3px 3px 0 0 var(--ink); }
+.cta.sm { height: 38px; font-size: 15px; padding: 0 14px; box-shadow: 3px 3px 0 0 var(--ink); }
+.cta .arr { transition: transform 160ms steps(3); } .cta:hover .arr { transform: translateX(4px); }
+.link { font-size: 15px; font-weight: 500; text-decoration: underline dotted; text-underline-offset: 4px; }
+
+/* hero */
+.hero { position: relative; overflow: hidden; border-bottom: 2px solid var(--ink); }
+.hero .wrap { display: grid; grid-template-columns: 1.05fr 1fr; gap: 40px; align-items: center; min-height: calc(100svh - 56px); padding-top: 64px; padding-bottom: 64px; }
+.badge { display: inline-flex; align-items: center; gap: 8px; border: 2px solid var(--ink); background: var(--panel); padding: 6px 10px; font-size: 11px; margin-bottom: 28px; }
+.badge i { width: 8px; height: 8px; background: var(--hot); display: inline-block; }
+h1 { font-family: var(--pixel); font-size: 128px; font-weight: 700; line-height: .86; letter-spacing: -.02em; }
+h1 .dot { color: var(--hot-ink); }
+.lede { margin-top: 30px; max-width: 34rem; font-size: 24px; font-weight: 500; line-height: 1.3; }
+.ctas { margin-top: 38px; display: flex; flex-wrap: wrap; gap: 28px; align-items: center; }
+.strip { margin-top: 54px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; border: 2px solid var(--ink); background: var(--ink); max-width: 40rem; }
+.strip > div { background: var(--panel); padding: 12px 16px; }
+.strip dt { font-size: 26px; } .strip dd { margin-top: 4px; font-size: 13px; color: var(--mute); line-height: 1.35; }
+.stage { position: relative; }
+.stage .frame { border: 2px solid var(--ink); background: var(--panel); box-shadow: 8px 8px 0 0 var(--ink); }
+.fbar { display: flex; align-items: center; gap: 8px; height: 34px; border-bottom: 1px solid var(--line); background: var(--bg2); padding: 0 12px; }
+.fbar span.sq { width: 8px; height: 8px; background: var(--dim); }
+.fbar .t { margin-left: 6px; font-family: var(--mono); font-size: 11px; color: var(--mute); }
+.fbar .rec { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--hot-ink); display: flex; align-items: center; gap: 6px; }
+.fbar .rec i { width: 8px; height: 8px; background: var(--hot); border-radius: 50%; }
+#heroCanvas { display: block; width: 100%; aspect-ratio: 16/10; image-rendering: pixelated; background: #0b0f13; }
+.hud { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); }
+.hud > div { padding: 10px 12px; border-right: 1px solid var(--line); } .hud > div:last-child { border-right: 0; }
+.hud .k { font-size: 9.5px; color: var(--mute); } .hud .v { font-family: var(--mono); font-size: 16px; white-space: nowrap; font-weight: 700; margin-top: 2px; }
+
+/* sections */
+section.s { position: relative; border-bottom: 2px solid var(--ink); }
+section.s > .wrap { padding-top: 120px; padding-bottom: 120px; }
+.sh { margin-bottom: 52px; max-width: 56rem; }
+.sh .lab { display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--hot-ink); margin-bottom: 16px; }
+.sh .lab b { height: 1px; width: 32px; background: var(--hot); display: inline-block; }
+.sh .lab span { color: var(--mute); }
+.sh h2 { font-family: var(--pixel); font-size: 60px; font-weight: 600; line-height: 1.02; }
+.sh p { margin-top: 20px; font-size: 21px; line-height: 1.55; color: var(--mute); }
+
+/* problem */
+.vs { display: grid; grid-template-columns: 1fr 70px 1fr; align-items: stretch; }
+.vs .mid { display: flex; align-items: center; justify-content: center; font-family: var(--pixel); font-size: 34px; color: var(--hot-ink); }
+.ws { padding: 26px; font-family: "Times New Roman", serif; color: #3a3833; position: relative; }
+.ws h5 { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; color: var(--dim); margin-bottom: 14px; }
+.ws p { font-size: 19px; line-height: 1.5; }
+.ws .q { margin-top: 18px; border-top: 1px dashed var(--line); padding-top: 14px; font-size: 17px; }
+.ws .stamp { position: absolute; right: 18px; bottom: 16px; font-family: var(--mono); font-size: 10px; color: var(--dim); border: 1px solid var(--line); padding: 3px 6px; transform: rotate(-4deg); }
+.yt { border: 2px solid var(--ink); background: #0b0f13; position: relative; overflow: hidden; }
+.yt svg { display: block; width: 100%; height: 100%; }
+.pains { margin-top: 26px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); }
+.pains > div { background: var(--bg); padding: 22px; }
+.pains .k { font-size: 10px; color: var(--hot-ink); } .pains h4 { margin-top: 8px; font-size: 19px; } .pains p { margin-top: 6px; font-size: 14.5px; color: var(--mute); line-height: 1.5; }
+
+/* pipeline */
+.pipe { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; position: relative; }
+.step { border: 2px solid var(--ink); background: var(--panel); padding: 18px 16px 20px; margin-right: -2px; position: relative; min-height: 230px; display: flex; flex-direction: column; }
+.step .n { font-size: 10px; color: var(--hot-ink); } .step h4 { font-family: var(--pixel); font-size: 23px; font-weight: 600; margin-top: 6px; }
+.step p { font-size: 13.5px; color: var(--mute); line-height: 1.5; margin-top: 8px; }
+.step .ico { margin-top: auto; padding-top: 14px; height: 70px; }
+.step.on { background: var(--lime); }
+.step .who { position: absolute; top: -12px; right: 10px; font-size: 9px; padding: 2px 6px; border: 1.5px solid var(--ink); background: var(--panel); }
+.step .who.ai { background: var(--ink); color: var(--lime); }
+.split-note { margin-top: 22px; display: flex; gap: 22px; flex-wrap: wrap; font-size: 14px; color: var(--mute); }
+.split-note span { display: inline-flex; align-items: center; gap: 8px; }
+.split-note i { width: 14px; height: 14px; border: 1.5px solid var(--ink); display: inline-block; }
+
+/* tutor chat */
+.tut { display: grid; grid-template-columns: 1fr 1.1fr; gap: 40px; align-items: start; }
+.chat { border: 2px solid var(--ink); background: var(--panel); box-shadow: 8px 8px 0 0 var(--ink); }
+.msgs { padding: 18px; display: flex; flex-direction: column; gap: 12px; min-height: 420px; }
+.m { max-width: 86%; padding: 11px 14px; font-size: 15px; line-height: 1.5; opacity: 0; transform: translateY(8px); transition: opacity 300ms steps(3), transform 300ms steps(3); }
+.m.in { opacity: 1; transform: none; }
+.m.prob { align-self: stretch; max-width: 100%; border: 2px solid var(--hot); background: #fff4ef; }
+.m.prob b { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; color: var(--hot-ink); display: block; margin-bottom: 4px; }
+.m.kid { align-self: flex-end; background: var(--ink); color: #f3f0e8; }
+.m.ai { align-self: flex-start; background: var(--bg2); border: 1px solid var(--line); }
+.m.ai .who, .m.kid .who { display: block; font-family: var(--mono); font-size: 9.5px; letter-spacing: .1em; opacity: .6; margin-bottom: 4px; }
+.m.win { border: 2px solid var(--ok); background: #eef8e6; }
+.m .x { color: var(--hot-ink); font-weight: 700; } .m .ok { color: var(--ok); font-weight: 700; }
+.rules { display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); }
+.rules > div { background: var(--bg); padding: 18px 20px; display: grid; grid-template-columns: 34px 1fr; gap: 12px; }
+.rules .k { font-family: var(--pixel); font-size: 26px; color: var(--hot-ink); line-height: 1; }
+.rules h4 { font-size: 17px; } .rules p { font-size: 14.5px; color: var(--mute); margin-top: 4px; line-height: 1.5; }
+.blurred { filter: blur(5px); user-select: none; }
+
+/* explorer */
+.ex { display: grid; grid-template-columns: 1.25fr 1fr; gap: 0; border: 2px solid var(--ink); background: var(--panel); box-shadow: 8px 8px 0 0 var(--ink); }
+.ex .l { border-right: 2px solid var(--ink); }
+.ex svg { display: block; width: 100%; }
+.ex .ctrl { display: flex; gap: 14px; align-items: center; padding: 14px 16px; border-top: 1px solid var(--line); background: var(--bg2); }
+.ex input[type=range] { flex: 1; accent-color: var(--hot); }
+.ex .r { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.read { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); border: 1px solid var(--line); }
+.read > div { background: var(--panel); padding: 10px 12px; }
+.read .k { font-size: 9.5px; color: var(--mute); } .read .v { font-family: var(--mono); font-weight: 700; font-size: 22px; margin-top: 2px; }
+.insight { font-size: 15px; line-height: 1.5; border-left: 4px solid var(--lime); padding: 6px 0 6px 12px; min-height: 66px; }
+.playbtn { border: 2px solid var(--ink); background: var(--panel); font-family: var(--pixel); font-size: 15px; padding: 6px 12px; cursor: pointer; box-shadow: 3px 3px 0 0 var(--ink); }
+
+/* modalities */
+.mods { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--ink); border: 2px solid var(--ink); }
+.mod { background: var(--panel); padding: 22px; min-height: 250px; display: flex; flex-direction: column; }
+.mod .k { font-size: 10px; color: var(--hot-ink); } .mod h4 { font-family: var(--pixel); font-size: 26px; font-weight: 600; margin-top: 8px; }
+.mod p { font-size: 14px; color: var(--mute); line-height: 1.5; margin-top: 8px; }
+.mod .art { margin-top: auto; height: 64px; padding-top: 12px; }
+.mod .dir { font-size: 9.5px; margin-top: 10px; color: var(--ink); }
+
+/* numbers */
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); border: 1px solid var(--line); }
+.tile { background: var(--bg); padding: 26px; display: flex; flex-direction: column; }
+.tile .k { font-size: 10px; color: var(--hot-ink); } .tile h4 { font-size: 20px; margin-top: 8px; }
+.tile .body { margin-top: 24px; flex: 1; } .tile .note { margin-top: 22px; font-size: 10px; color: var(--mute); }
+.bar { display: grid; grid-template-columns: 110px 1fr; gap: 12px; align-items: center; margin-bottom: 12px; }
+.bar .lb { text-align: right; font-size: 14px; font-weight: 500; }
+.bar .tr { display: flex; align-items: center; gap: 10px; }
+.bar .fill { height: 20px; border: 1px solid currentColor; width: 0; transition: width 1100ms steps(12); }
+.bar .fill > div { height: 100%; }
+.bar .val { font-size: 22px; }
+.big { font-size: 72px; line-height: 1; }
+
+/* closing */
+.close { text-align: center; }
+.close h2 { font-family: var(--pixel); font-size: 96px; font-weight: 700; line-height: .9; }
+footer { background: var(--bg); position: relative; z-index: 1; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; padding-top: 30px; padding-bottom: 30px; font-size: 12.5px; color: var(--mute); }
+
+.rise { opacity: 0; transform: translateY(12px); transition: opacity 400ms steps(4), transform 400ms steps(4); }
+.rise.in { opacity: 1; transform: none; }
+
+@media (max-width: 960px) {
+  .hero .wrap, .tut, .ex { grid-template-columns: 1fr; } .ex .l { border-right: 0; border-bottom: 2px solid var(--ink); }
+  h1 { font-size: 84px; } .sh h2 { font-size: 40px; } .close h2 { font-size: 60px; }
+  .pipe { grid-template-columns: 1fr 1fr; } .step { margin: 0 -2px -2px 0; }
+  .mods { grid-template-columns: 1fr 1fr; } .tiles, .pains { grid-template-columns: 1fr; }
+  .vs { grid-template-columns: 1fr; } .vs .mid { padding: 12px 0; }
+  nav { display: none; } .wrap { padding: 0 16px; } section.s > .wrap { padding-top: 80px; padding-bottom: 80px; }
+  .strip { grid-template-columns: 1fr 1fr 1fr; } .strip dt { font-size: 19px; }
+}
+@media (prefers-reduced-motion: reduce) { .grain, .blink { animation: none; } .rise, .m { opacity: 1; transform: none; transition: none; } }
+</style>
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+
+<header>
+  <div class="wrap">
+    <a href="#top" class="brand"><svg width="24" height="24" viewBox="0 0 8 8" shape-rendering="crispEdges" id="mark"></svg>Panacadabra</a>
+    <nav><a href="#problem">Problem</a><a href="#how">How it works</a><a href="#tutor">Tutor</a><a href="#see">Physics</a><a href="#numbers">Results</a></nav>
+    <a href="/" class="cta sm">Try it <span class="arr">→</span></a>
+  </div>
+</header>
+
+<section class="hero" id="top">
+  <div class="wrap">
+    <div>
+      <div class="badge silk"><i class="blink"></i>Track 4 · Real-time multi-modal tutor</div>
+      <h1>Pana<br>cadabra<span class="dot">.</span></h1>
+      <p class="lede">Throw a real ball. <span class="hl">Your throw becomes the physics problem</span>, an AI tutor coaches you to the answer, and the camera checks it.</p>
+      <div class="ctas">
+        <a href="/" class="cta">Try it live <span class="arr">→</span></a>
+        <a href="#tutor" class="link">See a tutoring session</a>
+      </div>
+      <dl class="strip">
+        <div><dt class="num">~10 ms</dt><dd>per frame, ball tracking in the browser</dd></div>
+        <div><dt class="num">9.7–9.9</dt><dd>m/s² gravity measured in simulated tests (real: 9.81)</dd></div>
+        <div><dt class="num">0</dt><dd>sensors, installs or accounts</dd></div>
+      </dl>
+    </div>
+    <div class="stage">
+      <div class="frame">
+        <div class="fbar"><span class="sq"></span><span class="sq"></span><span class="sq"></span><span class="t">panacadabra · camera</span><span class="rec"><i class="blink"></i>TRACKING</span></div>
+        <canvas id="heroCanvas" width="320" height="200"></canvas>
+        <div class="hud">
+          <div><div class="k silk">Time</div><div class="v" id="hT">0.00 s</div></div>
+          <div><div class="k silk">Speed</div><div class="v" id="hS">–</div></div>
+          <div><div class="k silk">Height</div><div class="v" id="hH">–</div></div>
+          <div><div class="k silk">Lands in</div><div class="v" id="hL" style="color:var(--hot-ink)">–</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="s" id="problem">
+  <div class="wrap">
+    <div class="sh rise">
+      <div class="lab silk">01<b></b><span>The problem</span></div>
+      <h2>Physics on paper. Motion in real life. They never meet.</h2>
+      <p>Students solve projectile problems about imaginary balls. They have thrown thousands of real ones and never once measured one.</p>
+    </div>
+    <div class="vs rise">
+      <div class="card ws">
+        <h5>WORKSHEET · CH. 3 · PROJECTILE MOTION</h5>
+        <p>A ball is thrown at 5.1 m/s at an angle of 31° above the horizontal. Ignore air resistance.</p>
+        <p class="q">(a) What is the speed of the ball 0.45 s after it is thrown?<br>(b) How high does it go?</p>
+        <span class="stamp">nobody threw this ball</span>
+      </div>
+      <div class="mid">→</div>
+      <div class="yt">
+        <svg viewBox="0 0 400 250" id="probArt"></svg>
+      </div>
+    </div>
+    <div class="pains rise">
+      <div><div class="k silk">Today · paper</div><h4>Formulas without the motion</h4><p>Numbers come from the textbook, so nothing connects them to anything the student has seen.</p></div>
+      <div><div class="k silk">Today · lab</div><h4>Video analysis eats a period</h4><p>Measuring one throw by hand means marking the ball frame by frame in desktop software.</p></div>
+      <div><div class="k silk">Today · sensors</div><h4>Hardware stays in the lab</h4><p>Motion sensors cost hundreds of dollars per kit and never come home with the student.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="s" id="how">
+  <div class="wrap">
+    <div class="sh rise">
+      <div class="lab silk">02<b></b><span>How it works</span></div>
+      <h2>Camera in. Tutoring out.</h2>
+      <p>The math does the measuring. The AI does the teaching. Every number the student sees comes from the physics engine, never from a language model's guess.</p>
+    </div>
+    <div class="pipe rise" id="pipe">
+      <div class="step"><span class="who silk">code</span><div class="n silk">01 · See</div><h4>Live camera</h4><p>Any laptop webcam. The student picks the ball once by clicking it.</p><svg class="ico" viewBox="0 0 120 70"><rect x="20" y="14" width="64" height="44" fill="none" stroke="#0d0d0c" stroke-width="3"/><path d="M84 28 L104 18 V54 L84 44Z" fill="#0d0d0c"/><circle cx="52" cy="36" r="10" fill="#c6f432" stroke="#0d0d0c" stroke-width="2"/></svg></div>
+      <div class="step"><span class="who silk">code</span><div class="n silk">02 · Track</div><h4>Find the ball</h4><p>Colour + motion tracking at ~10 ms a frame. Ignores green plants that don't move.</p><svg class="ico" viewBox="0 0 120 70"><g fill="#0d0d0c"><circle cx="14" cy="58" r="3"/><circle cx="28" cy="38" r="3.5"/><circle cx="44" cy="22" r="4"/><circle cx="62" cy="15" r="4.5"/></g><circle cx="80" cy="16" r="8" fill="#c6f432" stroke="#0d0d0c" stroke-width="2"/><rect x="68" y="4" width="24" height="24" fill="none" stroke="#ff4a14" stroke-width="2" stroke-dasharray="4 3"/></svg></div>
+      <div class="step"><span class="who silk">code</span><div class="n silk">03 · Fit</div><h4>Measure physics</h4><p>Fits the parabola with error bars: speed, angle, peak, flight time, gravity.</p><svg class="ico" viewBox="0 0 120 70"><path d="M8 62 Q60 -20 112 62" fill="none" stroke="#0e8fa8" stroke-width="3" stroke-dasharray="6 4"/><line x1="8" y1="64" x2="112" y2="64" stroke="#0d0d0c" stroke-width="2"/><text x="60" y="44" font-family="JetBrains Mono" font-size="11" text-anchor="middle" fill="#0d0d0c">g = 9.81</text></svg></div>
+      <div class="step on"><span class="who silk">code</span><div class="n silk">04 · Ask</div><h4>Your problem</h4><p>Writes a physics problem from <b>your</b> throw, marks a red point, blurs the answers.</p><svg class="ico" viewBox="0 0 120 70"><path d="M8 62 Q60 -20 112 62" fill="none" stroke="#0d0d0c" stroke-width="2.5"/><circle cx="84" cy="30" r="9" fill="#ff4a14"/><text x="100" y="22" font-family="Pixelify Sans" font-size="20" fill="#d23a06">?</text></svg></div>
+      <div class="step"><span class="who silk ai">claude</span><div class="n silk">05 · Tutor</div><h4>Guide, don't tell</h4><p>Claude sees the frame and the answer key, finds the mistake, asks one question at a time, by voice.</p><svg class="ico" viewBox="0 0 120 70"><rect x="10" y="10" width="62" height="30" fill="#0d0d0c"/><path d="M22 40 L22 52 L34 40Z" fill="#0d0d0c"/><rect x="48" y="34" width="62" height="26" fill="#c6f432" stroke="#0d0d0c" stroke-width="2"/><g fill="#c6f432"><rect x="18" y="20" width="6" height="10"/><rect x="28" y="16" width="6" height="18"/><rect x="38" y="22" width="6" height="6"/><rect x="48" y="18" width="6" height="14"/></g></svg></div>
+    </div>
+    <div class="split-note rise"><span><i style="background:var(--panel)"></i>Deterministic code in the browser</span><span><i style="background:var(--ink)"></i>Claude: vision + Socratic tutoring</span><span><i style="background:var(--lime)"></i>The student's moment of work</span></div>
+  </div>
+</section>
+
+<section class="s" id="tutor">
+  <div class="wrap">
+    <div class="sh rise">
+      <div class="lab silk">03<b></b><span>The tutor</span></div>
+      <h2>It never gives the answer away.</h2>
+      <p>A real Claude session from our tests on a simulated throw, unedited. The student uses only the horizontal speed, a classic mistake. The tutor spots it and asks the question that fixes it.</p>
+    </div>
+    <div class="tut">
+      <div class="chat rise" id="chat">
+        <div class="fbar"><span class="sq"></span><span class="sq"></span><span class="sq"></span><span class="t">coach · problem mode</span><span class="rec" style="color:var(--mute)">🎙 voice + text</span></div>
+        <div class="msgs">
+          <div class="m prob"><b>📝 PROBLEM · RED POINT</b>What is the ball's speed at the red point, 0.45 s after release? You know: launch speed 5.1 m/s, launch angle 31°, g = 9.8 m/s².</div>
+          <div class="m kid"><span class="who">STUDENT</span>4.37 m/s, I did 5.1 times cos 31 <span class="x">✗</span></div>
+          <div class="m ai"><span class="who">TUTOR</span>5.1 times cos of 31 degrees is exactly the right way to get the horizontal part. But the ball reaches its peak well before 0.45 seconds, so at the red point is it moving only sideways, or is it also moving downward? How could you find that vertical part and combine it with your 4.37?</div>
+          <div class="m kid"><span class="who">STUDENT</span>Vertical is 5.1 sin 31 − 9.8 × 0.45 = −1.78, then √(4.37² + 1.78²) = 4.72 m/s</div>
+          <div class="m ai win"><span class="who">TUTOR</span>That's right, and your reasoning is excellent. <span class="ok">The camera measured your real throw at 4.76 m/s at that point</span>, so your prediction of 4.72 was very close.</div>
+        </div>
+      </div>
+      <div class="rules rise">
+        <div><span class="k">1</span><div><h4>The problem comes from your throw</h4><p>Launch speed and angle are measured, so the question is about a ball you actually threw, at a moment you can scrub to.</p></div></div>
+        <div><span class="k">2</span><div><h4>Answers are hidden while you work</h4><p>Every number on screen is blurred: <span class="blurred num">4.72 m/s · 0.26 m</span>. No copying from the readout.</p></div></div>
+        <div><span class="k">3</span><div><h4>Wrong answers get a question, not a correction</h4><p>The tutor works out the likely mistake (sin vs cos, forgot the vertical part, sign) and asks one guiding question.</p></div></div>
+        <div><span class="k">4</span><div><h4>Reality is the answer key</h4><p>When you solve it, your calculation is compared with what the camera measured. Physics stops being a textbook claim.</p></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="s" id="see">
+  <div class="wrap">
+    <div class="sh rise">
+      <div class="lab silk">04<b></b><span>Physics you can see</span></div>
+      <h2>Scrub through your own throw.</h2>
+      <p>After every throw, drag through time on the real video. Speed, height and gravity ride on the ball. Try it on this throw:</p>
+    </div>
+    <div class="ex rise">
+      <div class="l">
+        <svg viewBox="0 0 520 300" id="exArc"></svg>
+        <div class="ctrl"><button class="playbtn" id="exPlay">▶ Replay</button><input type="range" id="exT" min="0" max="1000" value="380"><span class="silk" style="font-size:11px" id="exTlab">0.30 s</span></div>
+      </div>
+      <div class="r">
+        <div class="read">
+          <div><div class="k silk">Speed</div><div class="v" id="rS">–</div></div>
+          <div><div class="k silk">Height</div><div class="v" id="rH">–</div></div>
+          <div><div class="k silk" style="color:var(--cyan)">→ Sideways</div><div class="v" id="rX" style="color:var(--cyan)">–</div></div>
+          <div><div class="k silk" style="color:var(--hot-ink)">↑ Up / down</div><div class="v" id="rY" style="color:var(--hot-ink)">–</div></div>
+        </div>
+        <svg viewBox="0 0 320 150" id="exGraph"></svg>
+        <div class="insight" id="exIns"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="s" id="modes">
+  <div class="wrap">
+    <div class="sh rise">
+      <div class="lab silk">05<b></b><span>Multi-modal</span></div>
+      <h2>Four ways in and out.</h2>
+    </div>
+    <div class="mods rise">
+      <div class="mod"><div class="k silk">Video · in</div><h4>Live camera</h4><p>Computer vision tracks the ball every frame and replays the real video under the physics.</p><svg class="art" viewBox="0 0 160 64"><rect x="2" y="6" width="156" height="52" fill="none" stroke="#0d0d0c" stroke-width="2"/><g fill="#0d0d0c"><rect x="14" y="46" width="4" height="4"/><rect x="30" y="34" width="4" height="4"/><rect x="48" y="24" width="4" height="4"/><rect x="68" y="18" width="4" height="4"/><rect x="88" y="18" width="4" height="4"/><rect x="108" y="24" width="4" height="4"/></g><rect x="124" y="32" width="10" height="10" fill="#c6f432" stroke="#0d0d0c" stroke-width="2"/></svg></div>
+      <div class="mod"><div class="k silk">Image · in</div><h4>Claude vision</h4><p>The frame of the throw, with the tracked arc drawn on it, goes to Claude so the tutor sees what the student saw.</p><svg class="art" viewBox="0 0 160 64"><rect x="2" y="6" width="96" height="52" class="dots" fill="none" stroke="#0d0d0c" stroke-width="2"/><path d="M10 52 Q50 0 90 52" fill="none" stroke="#0e8fa8" stroke-width="2.5"/><path d="M104 32 H128" stroke="#0d0d0c" stroke-width="2.5"/><path d="M128 26 L136 32 L128 38Z" fill="#0d0d0c"/><rect x="140" y="20" width="18" height="24" fill="#0d0d0c"/></svg></div>
+      <div class="mod"><div class="k silk">Voice · in + out</div><h4>Talk it through</h4><p>A natural voice runs in the browser. Students answer out loud, and the tutor hears their reasoning, not just a number.</p><svg class="art" viewBox="0 0 160 64"><g fill="#0d0d0c"><rect x="6" y="28" width="6" height="8"/><rect x="16" y="20" width="6" height="24"/><rect x="26" y="10" width="6" height="44"/><rect x="36" y="22" width="6" height="20"/><rect x="46" y="16" width="6" height="32"/><rect x="56" y="26" width="6" height="12"/></g><g fill="#ff4a14"><rect x="90" y="24" width="6" height="16"/><rect x="100" y="14" width="6" height="36"/><rect x="110" y="20" width="6" height="24"/><rect x="120" y="28" width="6" height="8"/><rect x="130" y="18" width="6" height="28"/></g></svg></div>
+      <div class="mod"><div class="k silk">Text · in + out</div><h4>Type and read</h4><p>Problems are shown as text, and students can type their working instead of speaking. Good for quiet classrooms.</p><svg class="art" viewBox="0 0 160 64"><rect x="2" y="14" width="156" height="36" fill="#fbfaf6" stroke="#0d0d0c" stroke-width="2"/><text x="12" y="38" font-family="JetBrains Mono" font-size="13" fill="#0d0d0c">√(4.37²+1.78²)</text><rect x="134" y="24" width="3" height="16" fill="#ff4a14" class="blink"/></svg></div>
+    </div>
+  </div>
+</section>
+
+<section class="s" id="numbers">
+  <div class="wrap">
+    <div class="sh rise">
+      <div class="lab silk">06<b></b><span>Measured</span></div>
+      <h2>Real physics, not a drawing.</h2>
+      <p>Checked against a simulated camera, where the true answers are known.</p>
+    </div>
+    <div class="tiles rise" id="tiles">
+      <div class="tile"><div class="k silk">A</div><h4>Gravity, measured from the video</h4>
+        <div class="body">
+          <div class="bar"><span class="lb">Real Earth</span><div class="tr" style="color:var(--ink)"><div class="fill" data-w="82"><div class="checker"></div></div><span class="val num">9.81</span></div></div>
+          <div class="bar"><span class="lb">Measured, low</span><div class="tr" style="color:var(--hot)"><div class="fill" data-w="81.4"><div class="checker"></div></div><span class="val num">9.74</span></div></div>
+          <div class="bar"><span class="lb">Measured, high</span><div class="tr" style="color:var(--hot)"><div class="fill" data-w="83.1"><div class="checker"></div></div><span class="val num">9.94</span></div></div>
+        </div><p class="note silk">m/s² · simulated throws with a calibrated ball size</p></div>
+      <div class="tile"><div class="k silk">B</div><h4>Distance scale error</h4>
+        <div class="body" style="display:flex;align-items:flex-end;gap:18px"><span class="big num" data-count="1.4" data-dec="1">0</span><span class="num" style="font-size:40px;line-height:1.3">%</span>
+          <span style="margin-left:auto;font-size:14px;color:var(--mute);max-width:13rem;line-height:1.5">pixels → meters learned from the ball's size: 98.6 px/m measured, 100 px/m true.</span></div><p class="note silk">simulated camera, known scale</p></div>
+      <div class="tile"><div class="k silk">C</div><h4>Your answer vs the camera</h4>
+        <div class="body">
+          <div class="bar"><span class="lb">Student</span><div class="tr" style="color:var(--ink)"><div class="fill" data-w="79.3"><div class="checker"></div></div><span class="val num">4.72</span></div></div>
+          <div class="bar"><span class="lb">Camera</span><div class="tr" style="color:var(--hot)"><div class="fill" data-w="80"><div class="checker"></div></div><span class="val num">4.76</span></div></div>
+        </div><p class="note silk">m/s · tutoring session shown above (simulated throw) · solved after 1 hint</p></div>
+      <div class="tile"><div class="k silk">D</div><h4>What we measure per student</h4>
+        <div class="body" style="display:grid;gap:8px">
+          <div class="card" style="padding:10px 12px;display:flex;gap:10px;align-items:center"><span class="silk" style="background:var(--lime);font-size:10px;padding:2px 6px;border:1px solid var(--ink)">solved</span>problems solved, per type</div>
+          <div class="card" style="padding:10px 12px;display:flex;gap:10px;align-items:center"><span class="silk" style="background:var(--lime);font-size:10px;padding:2px 6px;border:1px solid var(--ink)">hints</span>tries needed before the right answer</div>
+          <div class="card" style="padding:10px 12px;display:flex;gap:10px;align-items:center"><span class="silk" style="background:var(--lime);font-size:10px;padding:2px 6px;border:1px solid var(--ink)">why</span>did they explain the reasoning correctly</div>
+        </div><p class="note silk">learning outcome · no student records stored</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="s close">
+  <div class="wrap">
+    <div class="lab silk" style="display:inline-flex;gap:12px;align-items:center;color:var(--hot-ink);font-size:12px;margin-bottom:20px">07<b style="height:1px;width:32px;background:var(--hot);display:inline-block"></b><span style="color:var(--mute)">Try it</span></div>
+    <h2>Grab a ball<span style="color:var(--hot-ink)">.</span></h2>
+    <p style="font-size:21px;color:var(--mute);margin:22px auto 36px;max-width:36rem;line-height:1.5">Open it on a laptop, stand two or three meters back, throw sideways across the camera.</p>
+    <a href="/" class="cta">Open Panacadabra <span class="arr">→</span></a>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span class="pixel" style="font-size:14px;color:var(--ink)">Panacadabra</span>
+    <span>Built at IFM PAN 2 World Model Build Day, Dec 13 2026</span>
+    <span>Video stays in the browser · one frame per throw to Claude, not stored</span>
+    <a href="https://github.com/vincivv/panacadabra" style="margin-left:auto;text-decoration:underline dotted;text-underline-offset:4px">github.com/vincivv/panacadabra</a>
+  </div>
+</footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// pixel mark: a ball on an arc, 8x8
+{ const M = ['........', '...XX...', '..X..X..', '.X....X.', '.X....X.', 'X......X', 'X......X', '........'];
+  let s = ''; M.forEach((r, y) => [...r].forEach((c, x) => { if (c === 'X') s += `<rect x="${x}" y="${y}" width="1" height="1" fill="#ff4a14"/>`; }));
+  s += '<rect x="3" y="1" width="2" height="2" fill="#0d0d0c"/>'; $('mark').innerHTML = s; }
+
+// one physical throw used everywhere: v0 = 5.1 m/s at 31°, released 1.0 m above the floor
+const G = 9.81, V0 = 5.1, TH = 31 * Math.PI / 180, H0 = 1.0;
+const VX = V0 * Math.cos(TH), VY0 = V0 * Math.sin(TH);
+const TF = (VY0 + Math.sqrt(VY0 * VY0 + 2 * G * H0)) / G, TAPEX = VY0 / G;
+const at = (t) => ({ x: VX * t, y: H0 + VY0 * t - 0.5 * G * t * t, vx: VX, vy: VY0 - G * t, v: Math.hypot(VX, VY0 - G * t) });
+const RANGE = VX * TF, APEX = H0 + VY0 * VY0 / (2 * G);
+
+// ---------- hero: pixelated live-tracking loop ----------
+{ const c = $('heroCanvas'), x = c.getContext('2d'); x.imageSmoothingEnabled = false;
+  const W = c.width, Hh = c.height, fy = 176, px0 = 34, sc = (W - 70) / RANGE, X = (m) => px0 + m * sc, Y = (m) => fy - m * sc;
+  let t0 = performance.now();
+  function frame(now) {
+    const cyc = TF + 1.3, tt = ((now - t0) / 1000 * 0.55) % cyc, t = Math.min(tt, TF);
+    x.fillStyle = '#0b0f13'; x.fillRect(0, 0, W, Hh);
+    // backdrop: dithered wall + floor
+    for (let yy = 0; yy < fy; yy += 4) for (let xx = (yy / 4) % 2 ? 2 : 0; xx < W; xx += 4) { x.fillStyle = 'rgba(255,255,255,.035)'; x.fillRect(xx, yy, 1, 1); }
+    x.fillStyle = '#1a2129'; x.fillRect(0, fy, W, Hh - fy);
+    for (let xx = 0; xx < W; xx += 6) { x.fillStyle = 'rgba(255,255,255,.25)'; x.fillRect(xx, fy, 3, 1); }
+    // person-ish thrower (pixel blocks)
+    x.fillStyle = '#2b3540'; x.fillRect(14, 120, 14, 56); x.fillRect(16, 104, 10, 14);
+    // predicted arc (dashed)
+    if (tt > 0.12) { x.fillStyle = '#3be8ff'; for (let s = 0; s <= 1; s += 0.025) { const q = at(s * TF); if ((s * 40 | 0) % 2 === 0) x.fillRect(Math.round(X(q.x)), Math.round(Y(q.y)), 2, 2); } }
+    // trail
+    for (let s = 0; s < t; s += 1 / 30) { const q = at(s); x.fillStyle = `rgba(198,244,50,${0.25 + 0.6 * s / Math.max(t, 0.01)})`; x.fillRect(Math.round(X(q.x)) - 1, Math.round(Y(q.y)) - 1, 3, 3); }
+    // ball + velocity arrow
+    const q = at(t), bx = Math.round(X(q.x)), by = Math.round(Y(q.y));
+    x.fillStyle = '#c6f432'; x.fillRect(bx - 4, by - 4, 9, 9); x.fillStyle = '#0b0f13'; x.fillRect(bx - 4, by - 4, 2, 2);
+    if (tt <= TF) { x.strokeStyle = '#ffffff'; x.lineWidth = 2; x.beginPath(); x.moveTo(bx, by); x.lineTo(bx + q.vx * 9, by - q.vy * 9); x.stroke();
+      x.strokeStyle = '#ffffff'; x.strokeRect(bx - 8, by - 8, 17, 17); }
+    // landing marker
+    const lx = Math.round(X(RANGE)); x.fillStyle = '#ff4a14'; x.fillRect(lx, fy - 16, 2, 16); x.fillRect(lx + 2, fy - 16, 8, 5);
+    x.fillStyle = '#ff4a14'; x.font = '8px monospace'; x.fillText('MODEL', lx - 10, fy + 12);
+    $('hT').textContent = `${t.toFixed(2)} s`; $('hS').textContent = `${q.v.toFixed(1)} m/s`;
+    $('hH').textContent = `${Math.max(0, q.y).toFixed(2)} m`; $('hL').textContent = tt < TF ? `${(TF - t).toFixed(2)} s` : 'landed';
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame); }
+
+// ---------- problem art: the same throw with a red question point ----------
+{ const W = 400, Hh = 250, fy = 220, sc = 330 / RANGE, X = (m) => 30 + m * sc, Y = (m) => fy - m * sc;
+  let s = `<rect width="400" height="250" fill="#0b0f13"/><line x1="0" x2="400" y1="${fy}" y2="${fy}" stroke="#fff" stroke-opacity=".3" stroke-dasharray="6 5"/>`;
+  let d = ''; for (let i = 0; i <= 50; i++) { const q = at(TF * i / 50); d += `${i ? 'L' : 'M'}${X(q.x).toFixed(1)},${Y(q.y).toFixed(1)}`; }
+  s += `<path d="${d}" fill="none" stroke="#3be8ff" stroke-width="2.5" stroke-dasharray="7 5"/>`;
+  for (let tt = 0; tt <= TF; tt += 1 / 30) { const q = at(tt); s += `<circle cx="${X(q.x)}" cy="${Y(q.y)}" r="3" fill="#c6f432" opacity=".8"/>`; }
+  const p = at(0.45); s += `<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="14" fill="#ff4a14" fill-opacity=".3" stroke="#ff4a14" stroke-width="3"><animate attributeName="r" values="11;16;11" dur="1.2s" repeatCount="indefinite"/></circle>`;
+  s += `<text x="${X(p.x) + 20}" y="${Y(p.y) - 10}" fill="#ff4a14" font-family="Pixelify Sans" font-size="26">?</text>`;
+  s += `<text x="14" y="24" fill="#c6f432" font-family="JetBrains Mono" font-size="11">YOUR THROW · measured 5.1 m/s at 31°</text>`;
+  s += `<text x="14" y="40" fill="#fff" fill-opacity=".6" font-family="JetBrains Mono" font-size="11">how fast is it at the red point?</text>`;
+  $('probArt').innerHTML = s; }
+
+// ---------- explorer ----------
+{ const W = 520, Hh = 300, fy = 262, sc = 440 / RANGE, X = (m) => 40 + m * sc, Y = (m) => fy - m * sc;
+  let base = `<rect width="${W}" height="${Hh}" fill="#0b0f13"/>`;
+  for (let i = 0; i <= 3; i++) base += `<text x="8" y="${Y(i * 0.5) + 4}" fill="#7d8a98" font-family="JetBrains Mono" font-size="9">${(i * 0.5).toFixed(1)}m</text>`;
+  base += `<line x1="0" x2="${W}" y1="${fy}" y2="${fy}" stroke="#fff" stroke-opacity=".3" stroke-dasharray="6 5"/>`;
+  let d = ''; for (let i = 0; i <= 60; i++) { const q = at(TF * i / 60); d += `${i ? 'L' : 'M'}${X(q.x).toFixed(1)},${Y(q.y).toFixed(1)}`; }
+  base += `<path d="${d}" fill="none" stroke="#3be8ff" stroke-width="2" stroke-dasharray="6 6" opacity=".7"/>`;
+  for (let tt = 0; tt <= TF; tt += 1 / 30) { const q = at(tt); base += `<circle cx="${X(q.x)}" cy="${Y(q.y)}" r="2.5" fill="#c6f432" opacity=".55"/>`; }
+  const gW = 320, gH = 150, gl = 28, gr = 8, gt = 12, gb = 22, vmin = VY0 - G * TF - 0.3, vmax = V0 + 0.6;
+  const GX = (t) => gl + (gW - gl - gr) * t / TF, GY = (v) => gt + (gH - gt - gb) * (1 - (v - vmin) / (vmax - vmin));
+  const line = (f) => { let s = ''; for (let i = 0; i <= 50; i++) { const t = TF * i / 50; s += `${i ? 'L' : 'M'}${GX(t).toFixed(1)},${GY(f(t)).toFixed(1)}`; } return s; };
+  let gbase = `<rect width="${gW}" height="${gH}" fill="#fbfaf6"/><line x1="${gl}" x2="${gW - gr}" y1="${GY(0)}" y2="${GY(0)}" stroke="#cfc9bc"/>`;
+  gbase += `<line x1="${GX(TAPEX)}" x2="${GX(TAPEX)}" y1="${gt}" y2="${gH - gb}" stroke="#cfc9bc" stroke-dasharray="3 3"/><text x="${GX(TAPEX) + 3}" y="${gH - 8}" font-family="JetBrains Mono" font-size="9" fill="#8c887e">top</text>`;
+  gbase += `<path d="${line((t) => VX)}" fill="none" stroke="#0e8fa8" stroke-width="2"/><path d="${line((t) => VY0 - G * t)}" fill="none" stroke="#d23a06" stroke-width="2"/><path d="${line((t) => at(t).v)}" fill="none" stroke="#0d0d0c" stroke-width="2.5"/>`;
+  gbase += `<text x="${gW - gr}" y="${GY(V0) - 4}" font-family="JetBrains Mono" font-size="9" text-anchor="end">speed</text><text x="${gW - gr}" y="${GY(VX) - 4}" font-family="JetBrains Mono" font-size="9" fill="#0e8fa8" text-anchor="end">sideways</text><text x="${gW - gr}" y="${GY(VY0 - G * TF) - 4}" font-family="JetBrains Mono" font-size="9" fill="#d23a06" text-anchor="end">up/down</text>`;
+  gbase += `<text x="${gl}" y="${gH - 6}" font-family="JetBrains Mono" font-size="9" fill="#8c887e">0 s</text><text x="${gW - gr}" y="${gH - 6}" font-family="JetBrains Mono" font-size="9" fill="#8c887e" text-anchor="end">${TF.toFixed(2)} s</text>`;
+  let playing = false, p0 = 0, tau0 = 0;
+  function draw(t) {
+    const q = at(t), bx = X(q.x), by = Y(q.y), k = 26;
+    let s = base + `<line x1="${bx}" x2="${bx}" y1="${by}" y2="${fy}" stroke="#fff" stroke-opacity=".45" stroke-dasharray="3 4"/>`;
+    s += `<line x1="${bx}" y1="${by}" x2="${bx + q.vx * k}" y2="${by}" stroke="#3be8ff" stroke-width="2.5" stroke-dasharray="5 3"/>`;
+    s += `<line x1="${bx}" y1="${by}" x2="${bx}" y2="${by - q.vy * k}" stroke="#ff4a14" stroke-width="2.5" stroke-dasharray="5 3"/>`;
+    s += `<line x1="${bx}" y1="${by}" x2="${bx + q.vx * k}" y2="${by - q.vy * k}" stroke="#fff" stroke-width="3.5"/>`;
+    s += `<circle cx="${bx}" cy="${by}" r="9" fill="#c6f432"/><circle cx="${bx}" cy="${by}" r="15" fill="none" stroke="#fff" stroke-width="2.5"/>`;
+    s += `<rect x="${bx + q.vx * k + 6}" y="${by - q.vy * k - 20}" width="74" height="18" fill="#0b0f13" fill-opacity=".8"/><text x="${bx + q.vx * k + 10}" y="${by - q.vy * k - 7}" fill="#fff" font-family="JetBrains Mono" font-size="12" font-weight="700">${q.v.toFixed(2)} m/s</text>`;
+    $('exArc').innerHTML = s;
+    $('exGraph').innerHTML = gbase + `<line x1="${GX(t)}" x2="${GX(t)}" y1="${gt}" y2="${gH - gb}" stroke="#0d0d0c"/><circle cx="${GX(t)}" cy="${GY(q.v)}" r="4" fill="#0d0d0c"/><circle cx="${GX(t)}" cy="${GY(VX)}" r="3.5" fill="#0e8fa8"/><circle cx="${GX(t)}" cy="${GY(q.vy)}" r="3.5" fill="#d23a06"/>`;
+    $('rS').textContent = `${q.v.toFixed(2)} m/s`; $('rH').textContent = `${Math.max(0, q.y).toFixed(2)} m`;
+    $('rX').textContent = `${q.vx.toFixed(2)} m/s`; $('rY').textContent = `${q.vy >= 0 ? '+' : ''}${q.vy.toFixed(2)} m/s`;
+    $('exTlab').textContent = `${t.toFixed(2)} s`;
+    $('exIns').innerHTML = Math.abs(q.vy) < 0.3 ? '<b>The top.</b> Up/down speed is zero, but the ball is still flying sideways at ' + VX.toFixed(2) + ' m/s. It never stops.'
+      : q.vy > 0 ? 'Going up. Gravity takes <b>0.98 m/s</b> off the up/down speed every 0.1 s. Sideways speed doesn\'t change at all.'
+      : 'Falling. Up/down speed is now negative and growing: same <b>9.8 m/s every second</b>, all the way down.';
+  }
+  const set = (t) => { $('exT').value = Math.round(t / TF * 1000); draw(t); };
+  $('exT').addEventListener('input', (e) => { playing = false; $('exPlay').textContent = '▶ Replay'; draw(+e.target.value / 1000 * TF); });
+  $('exPlay').onclick = () => { playing = !playing; $('exPlay').textContent = playing ? '❚❚ Pause' : '▶ Replay'; p0 = performance.now(); tau0 = +$('exT').value / 1000 * TF; if (tau0 >= TF - 0.01) tau0 = 0; if (playing) requestAnimationFrame(tick); };
+  function tick(now) { if (!playing) return; const t = tau0 + (now - p0) / 1000 * 0.3; if (t >= TF) { set(TF); playing = false; $('exPlay').textContent = '▶ Replay'; return; } set(t); requestAnimationFrame(tick); }
+  draw(+$('exT').value / 1000 * TF); }
+
+// ---------- reveal on scroll, chat messages one by one, bars + counters ----------
+const io = new IntersectionObserver((es) => es.forEach((e) => {
+  if (!e.isIntersecting) return; const el = e.target; el.classList.add('in'); io.unobserve(el);
+  if (el.id === 'chat') [...el.querySelectorAll('.m')].forEach((m, i) => setTimeout(() => m.classList.add('in'), reduce ? 0 : 500 + i * 900));
+  if (el.id === 'tiles') {
+    el.querySelectorAll('.fill').forEach((f) => (f.style.width = f.dataset.w + '%'));
+    el.querySelectorAll('[data-count]').forEach((n) => { const to = +n.dataset.count, dec = +n.dataset.dec || 0, t0 = performance.now();
+      const step = (now) => { const k = Math.min(1, (now - t0) / 1100), s = Math.floor(k * 20) / 20; n.textContent = (to * (1 - Math.pow(1 - s, 3))).toFixed(dec); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); });
+  }
+}), { threshold: 0.2 });
+document.querySelectorAll('.rise').forEach((el) => io.observe(el));
+</script>
+</body>
+</html>
