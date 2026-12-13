@@ -98,7 +98,7 @@ export function createPlayer(host, { onClose } = {}) {
   host.appendChild(el);
   const video = el.querySelector('video'), cv = el.querySelector('canvas'), cx = cv.getContext('2d');
   const q = (a) => el.querySelector(`[data-a="${a}"]`);
-  let R = null, track = null, showArc = true, raf = 0, rates = [1, 0.5, 0.25], ri = 0;
+  let R = null, track = null, showArc = true, raf = 0, rates = [1, 0.5, 0.25], ri = 0, rawMode = false;
 
   function fit() {
     const box = el.querySelector('.screen').getBoundingClientRect();
@@ -114,28 +114,66 @@ export function createPlayer(host, { onClose } = {}) {
     const t = video.currentTime, dur = video.duration || 5;
     q('seek').value = Math.round((t / dur) * 1000);
     q('time').textContent = `${t.toFixed(2)} s`;
-    q('play').textContent = video.paused ? '▶' : '❚❚';
+    q('play').textContent = video.paused ? (video.ended ? '↺' : '▶') : '❚❚';
     cx.setTransform(cv.width / 1248, 0, 0, cv.height / 704, 0, 0);
     cx.clearRect(0, 0, 1248, 704);
     if (!track || !showArc) return;
-    const P = track.path;
-    // full computed arc, faint dashed; the part already flown, solid
-    cx.lineWidth = 3; cx.setLineDash([10, 9]); cx.strokeStyle = 'rgba(59,232,255,.55)';
-    cx.beginPath(); P.forEach(([, x, y], i) => (i ? cx.lineTo(x, y) : cx.moveTo(x, y))); cx.stroke();
-    cx.setLineDash([]);
+    drawThrow(t);
+  }
+  // Same look as Throw it: the trajectory grows behind the ball (never shown ahead of it), the ball gets a white
+  // outline, arrows show its velocity (sideways, up/down, total) with the speed in m/s, and a dashed line drops
+  // to the floor with the height. Peak and landing get marked once the ball has been there.
+  const C = { model: '#3be8ff', guess: '#ffd43b', dim: '#9aa6b2', white: '#fff' };
+  function lbl(text, x, y, color, bold) {
+    cx.font = `${bold ? 700 : 500} 17px ui-monospace, SF Mono, Menlo, monospace`;
+    const w = cx.measureText(text).width;
+    cx.fillStyle = 'rgba(7,9,12,.72)'; cx.fillRect(x - 5, y - 17, w + 10, 23);
+    cx.fillStyle = color; cx.fillText(text, x, y);
+  }
+  function arrow(x0, y0, x1, y1, color, w, dash) {
+    const a = Math.atan2(y1 - y0, x1 - x0), L = Math.hypot(x1 - x0, y1 - y0); if (L < 5) return;
+    cx.save(); cx.strokeStyle = color; cx.fillStyle = color; cx.lineWidth = w; if (dash) cx.setLineDash(dash);
+    cx.beginPath(); cx.moveTo(x0, y0); cx.lineTo(x1 - 11 * Math.cos(a), y1 - 11 * Math.sin(a)); cx.stroke(); cx.setLineDash([]);
+    cx.beginPath(); cx.moveTo(x1, y1); cx.lineTo(x1 - 15 * Math.cos(a - 0.4), y1 - 15 * Math.sin(a - 0.4));
+    cx.lineTo(x1 - 15 * Math.cos(a + 0.4), y1 - 15 * Math.sin(a + 0.4)); cx.closePath(); cx.fill(); cx.restore();
+  }
+  function ring(x, y, color, r = 9) { cx.strokeStyle = color; cx.lineWidth = 2.5; cx.beginPath(); cx.arc(x, y, r, 0, 7); cx.stroke(); }
+  function posAt(t) { // engine position at video time t, interpolated between frames
+    const P = track.path; if (!P.length || t < P[0][0]) return null;
+    let i = P.findIndex(([pt]) => pt > t); if (i < 0) return { x: P[P.length - 1][1], y: P[P.length - 1][2] };
+    if (i === 0) i = 1;
+    const [t0, x0, y0] = P[i - 1], [t1, x1, y1] = P[i], f = (t - t0) / Math.max(1e-6, t1 - t0);
+    return { x: x0 + (x1 - x0) * f, y: y0 + (y1 - y0) * f };
+  }
+  function drawThrow(t) {
+    const P = track.path, ppm = track.ppm || 200, floorY = track.floorY ?? 640;
+    const tLand = track.land ? track.land[0] : P[P.length - 1][0];
     const upto = P.filter(([pt]) => pt <= t);
-    if (upto.length > 1) {
-      cx.strokeStyle = 'rgba(59,232,255,.95)'; cx.lineWidth = 3.5;
-      cx.beginPath(); upto.forEach(([, x, y], i) => (i ? cx.lineTo(x, y) : cx.moveTo(x, y))); cx.stroke();
+    if (!upto.length) return;
+    // the trajectory so far: dashed, behind the ball
+    cx.save(); cx.lineWidth = 3.5; cx.setLineDash([10, 8]); cx.strokeStyle = 'rgba(59,232,255,.9)';
+    cx.beginPath(); upto.forEach(([, x, y], i) => (i ? cx.lineTo(x, y) : cx.moveTo(x, y)));
+    const now = posAt(t); if (now) cx.lineTo(now.x, now.y);
+    cx.stroke(); cx.restore();
+    ring(P[0][1], P[0][2], C.dim);
+    if (track.apex && t >= track.apex[0]) {
+      const peakM = R.engine.peakM - R.engine.releaseHeightM;
+      ring(track.apex[1], track.apex[2], C.dim);
+      lbl(`peak ${peakM >= 1 ? `${peakM.toFixed(2)} m` : `${Math.round(peakM * 100)} cm`}`, track.apex[1] + 14, track.apex[2] - 12, C.dim);
     }
-    const label = (txt, x, y, color) => {
-      cx.font = '600 20px -apple-system, sans-serif';
-      const w = cx.measureText(txt).width + 14;
-      cx.fillStyle = 'rgba(7,9,12,.8)'; cx.fillRect(x - w / 2, y - 34, w, 26);
-      cx.fillStyle = color; cx.textAlign = 'center'; cx.fillText(txt, x, y - 15); cx.textAlign = 'left';
-    };
-    if (track.apex && t >= track.apex[0] - 0.05) label(`top · ${R.engine.peakM.toFixed(2)} m up`, track.apex[1], track.apex[2] - 18, '#3be8ff');
-    if (track.land && t >= track.land[0] - 0.05) label(`lands · ${R.engine.rangeM.toFixed(2)} m`, track.land[1], track.land[2] - 22, '#ffd43b');
+    if (track.land && t >= tLand) lbl(`lands · ${R.engine.rangeM.toFixed(2)} m`, track.land[1] - 60, track.land[2] - 26, C.guess, true);
+    if (!now || t > tLand + 0.05 || rawMode) return; // the ball's outline and arrows only while it flies, on the locked video
+    const a = posAt(Math.max(P[0][0], t - 0.02)), b = posAt(t + 0.02) || now;
+    const dt = (b && a) ? 0.04 : 1, vx = (b.x - a.x) / dt, vy = (b.y - a.y) / dt, sc = 0.13;
+    const X = now.x, Y = now.y;
+    cx.save(); cx.setLineDash([4, 6]); cx.strokeStyle = 'rgba(255,255,255,.45)'; cx.lineWidth = 2;
+    cx.beginPath(); cx.moveTo(X, Y); cx.lineTo(X, floorY); cx.stroke(); cx.restore();
+    arrow(X, Y, X + vx * sc, Y, C.model, 3, [7, 5]);
+    arrow(X, Y, X, Y + vy * sc, C.guess, 3, [7, 5]);
+    arrow(X, Y, X + vx * sc, Y + vy * sc, C.white, 4);
+    ring(X, Y, C.white, Math.max(13, (R.pick?.r_px || 12) * 1.35)); cx.lineWidth = 3.5; cx.stroke();
+    lbl(`${(Math.hypot(vx, vy) / ppm).toFixed(1)} m/s`, X + vx * sc + (vx >= 0 ? 10 : -95), Y + vy * sc - 8, C.white, true);
+    lbl(`${Math.max(0, (floorY - Y) / ppm).toFixed(2)} m`, X + 8, (Y + floorY) / 2, 'rgba(255,255,255,.8)');
   }
   function hud() {
     const e = R.engine, v = R.verify || {};
@@ -149,6 +187,7 @@ export function createPlayer(host, { onClose } = {}) {
   }
   function setSource(which) {
     const t = video.currentTime, playing = !video.paused;
+    rawMode = which === 'raw';
     video.src = which === 'raw' ? R.raw : R.video;
     q('locked').classList.toggle('on', which !== 'raw'); q('raw').classList.toggle('on', which === 'raw');
     el.querySelector('.tag').innerHTML = which === 'raw' ? '<i>PAN</i> as generated' : '<i>PAN</i> + physics lock';
@@ -160,13 +199,14 @@ export function createPlayer(host, { onClose } = {}) {
     el.hidden = false;
     q('save').href = R.video;
     hud(); setSource('locked');
-    video.loop = true; video.playbackRate = rates[ri];
+    video.loop = false; video.playbackRate = rates[ri];
     video.play().catch(() => {});
     cancelAnimationFrame(raf); draw();
   }
   function close() { el.hidden = true; video.pause(); cancelAnimationFrame(raf); onClose?.(); }
   el.querySelector('.close').onclick = close;
-  q('play').onclick = () => (video.paused ? video.play() : video.pause());
+  const toggle = () => { if (!video.paused) return video.pause(); if (video.ended || video.currentTime >= (video.duration || 0) - 0.05) video.currentTime = 0; video.play().catch(() => {}); };
+  q('play').onclick = toggle;
   q('seek').oninput = (e) => { video.pause(); video.currentTime = (+e.target.value / 1000) * (video.duration || 5); };
   q('rate').onclick = () => { ri = (ri + 1) % rates.length; video.playbackRate = rates[ri]; q('rate').textContent = `${rates[ri]}×`; };
   q('locked').onclick = () => setSource('locked');
@@ -175,7 +215,7 @@ export function createPlayer(host, { onClose } = {}) {
   window.addEventListener('keydown', (e) => {
     if (el.hidden || e.target.closest?.('input, textarea')) return;
     if (e.key === 'Escape') { close(); e.stopPropagation(); }
-    if (e.key === ' ') { e.preventDefault(); e.stopImmediatePropagation(); video.paused ? video.play() : video.pause(); }
+    if (e.key === ' ') { e.preventDefault(); e.stopImmediatePropagation(); toggle(); }
   }, true);
   return { open, close, get isOpen() { return !el.hidden; } };
 }

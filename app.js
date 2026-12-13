@@ -1193,7 +1193,7 @@ function drawProgress() {
 }
 
 // ---------- AI coach: sees the throw, explains it, asks a question, listens to the answer ----------
-let coachTurns = [], coachStats = null, coachImg = null, coachLast = '', coachVoice = true, coachBusy = false, coachSeq = 0;
+let coachTurns = [], coachStats = null, coachImg = null, coachLast = '', coachVoice = false, coachBusy = false, coachSeq = 0;
 const coachEl = () => $('coach');
 function coachState(s) { $('coachState').textContent = s || ''; }
 function coachShow(text, you) {
@@ -1354,7 +1354,8 @@ $('btnVoice').onclick = () => {
 };
 document.addEventListener('keydown', (e) => { if (e.key === 'a' && !e.metaKey && !e.ctrlKey && e.target === document.body) listen(); });
 if ('speechSynthesis' in window) speechSynthesis.getVoices(); // warm up the fallback voice list
-ttsInit(); voiceLabel();
+// The coach answers in text only (no voice). To bring the voice back: coachVoice = true above and call ttsInit() here.
+$('btnVoice').hidden = true; $('btnSay').hidden = true;
 
 // ---------- throw explorer: scrub through the flight, see speed / height / g at any instant ----------
 const ex = { tau: 0, playing: false, p0: 0, tau0: 0 };
