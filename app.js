@@ -914,13 +914,9 @@ function setBanner() {
   else if (state === 'flight' && phase === 'recording') html = `<span class="step" style="color:var(--bad)">●</span><span style="color:var(--model)">TRACKING · predicting landing</span>`;
   else if (phase === 'recording') html = `<span class="step" style="color:var(--bad)">● REC ${recStartT != null ? (nowT - recStartT).toFixed(1) : '0.0'}s</span>Throw now`;
   else if (phase === 'ready' && !last) html = `<span class="step">READY</span>Press <b>Start</b>, then throw`;
-  else if (last) {
-    const m = last.early ? Math.abs(last.early.x - last.landX) : null;
-    html = `<span class="step">3</span>` +
-      (m != null ? `Model off by <span style="color:var(--model)">${fmtCm(m)}</span>` : 'Throw tracked') +
-      '';
-  }
-  if (b.innerHTML !== html) b.innerHTML = html;
+  // after a throw: no banner (the numbers are in the panel)
+  b.style.display = html ? '' : 'none';
+  if (html && b.innerHTML !== html) b.innerHTML = html;
 }
 
 // ---------- live numbers during flight ----------
